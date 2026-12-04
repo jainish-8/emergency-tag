@@ -1,0 +1,91 @@
+from urllib.parse import urlparse
+
+from fastapi import Depends, FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.orm import Session
+
+from app.api import account, auth, contacts, profiles, public, tags
+from app.config import get_settings
+from app.db import check_db_health, get_db
+
+MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def _extract_origin(url: str | None) -> str | None:
+    if not url:
+        return None
+    parsed = urlparse(url.strip())
+    if not parsed.scheme or not parsed.netloc:
+        return None
+    return f"{parsed.scheme.lower()}://{parsed.netloc.lower()}"
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    allowed_origins = {
+        origin
+        for origin in (
+            _extract_origin(settings.PUBLIC_BASE_URL),
+            _extract_origin(settings.FRONTEND_URL),
+        )
+        if origin is not None
+    }
+
+    app = FastAPI(
+        title=settings.APP_NAME,
+        version="1.0.0",
+        docs_url="/docs" if settings.ENV != "production" else None,
+        redoc_url=None,
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[settings.FRONTEND_URL],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.middleware("http")
+    async def csrf_origin_and_security_headers(request: Request, call_next):
+        is_public_scan_path = request.url.path.startswith("/t/")
+        if request.method in MUTATING_METHODS and not is_public_scan_path:
+            origin = request.headers.get("origin")
+            if origin is not None:
+                normalized = _extract_origin(origin)
+                if normalized is None or normalized not in allowed_origins:
+                    return JSONResponse(
+                        status_code=403,
+                        content={"detail": "Cross-origin request rejected"},
+                    )
+            elif settings.SESSION_COOKIE_NAME in request.cookies:
+                referer_origin = _extract_origin(request.headers.get("referer"))
+                if referer_origin is None or referer_origin not in allowed_origins:
+                    return JSONResponse(
+                        status_code=403,
+                        content={"detail": "Missing or invalid Origin/Referer header"},
+                    )
+
+        response: Response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        return response
+
+    @app.get("/health", tags=["ops"])
+    def health(db: Session = Depends(get_db)) -> dict[str, str]:
+        check_db_health(db)
+        return {"status": "ok"}
+
+    app.include_router(auth.router)
+    app.include_router(profiles.router)
+    app.include_router(contacts.router)
+    app.include_router(tags.router)
+    app.include_router(account.router)
+    app.include_router(public.router)
+
+    return app
+
+
+app = create_app()

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>{{ title }}</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#f7f7f8;color:#111;padding:32px 16px}
+main{max-width:440px;margin:40px auto;background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:24px}
+h1{font-size:1.35rem;margin:0 0 10px}
+p{color:#444;line-height:1.5;margin:0 0 20px}
+button{width:100%;padding:14px 16px;border:0;border-radius:10px;font-size:1rem;font-weight:700;cursor:pointer;background:{{ '#c0392b' if danger else '#111' }};color:#fff}
+</style>
+</head>
+<body>
+<main>
+  <h1>{{ title }}</h1>
+  <p>{{ description }}</p>
+  <form method="post" action="{{ action_url }}">
+    {% if token %}<input type="hidden" name="token" value="{{ token }}">{% endif %}
+    {% if redirect_flag %}<input type="hidden" name="redirect" value="true">{% endif %}
+    <button type="submit">{{ button_label }}</button>
+  </form>
+</main>
+</body>
+</html>

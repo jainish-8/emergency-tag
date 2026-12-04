@@ -1,0 +1,66 @@
+"""Every privacy rule has a test: hidden fields must never reach a stranger."""
+from app.models import EmergencyContact
+
+
+def test_only_public_fields_are_shown(client, make_tag):
+    _, token = make_tag(public_fields=["blood_group"])
+    html = client.get(f"/t/{token}").text
+    assert "B+" in html
+    for hidden in ("Penicillin", "Metformin", "Type 1 diabetes", "City Hospital", "20-29"):
+        assert hidden not in html
+
+
+def test_enabling_a_field_shows_it(client, make_tag):
+    _, token = make_tag(public_fields=["blood_group", "allergies", "medicines"])
+    html = client.get(f"/t/{token}").text
+    assert "Penicillin" in html and "Metformin" in html
+    assert "Type 1 diabetes" not in html
+
+
+def test_contact_number_hidden_by_default(client, make_tag):
+    _, token = make_tag()
+    html = client.get(f"/t/{token}").text
+    assert "9999900000" not in html
+    assert "tel:112" in html  # emergency numbers are always present
+
+
+def test_contact_number_shown_only_when_owner_enabled(client, make_tag):
+    contacts = [EmergencyContact(name="Mom", relation="Mother", phone="+91 99999-00000", priority=1, show_number_on_page=True)]
+    _, token = make_tag(contacts=contacts)
+    assert "tel:+919999900000" in client.get(f"/t/{token}").text
+
+
+def test_opted_out_contact_never_shown(client, make_tag):
+    contacts = [EmergencyContact(name="Mom", phone="+919999900000", show_number_on_page=True, opted_out=True)]
+    _, token = make_tag(contacts=contacts)
+    assert "9999900000" not in client.get(f"/t/{token}").text
+
+
+def test_script_injection_is_escaped(client, make_tag, db):
+    from app.security import encrypt_json
+    tag, token = make_tag(public_fields=["allergies"])
+    tag.profile.medical_data_enc = encrypt_json({"allergies": ["<script>alert(1)</script>"]})
+    db.commit()
+    html = client.get(f"/t/{token}").text
+    assert "<script>alert(1)</script>" not in html
+
+
+def test_unknown_token_gives_generic_404(client):
+    r = client.get("/t/doesnotexist1234567890")
+    assert r.status_code == 404 and "112" in r.text
+
+
+def test_paused_and_revoked_tags_show_nothing(client, make_tag):
+    for status in ("paused", "revoked"):
+        _, token = make_tag(status=status)
+        r = client.get(f"/t/{token}")
+        assert r.status_code == 404 and "B+" not in r.text
+
+
+def test_security_headers_and_no_cache(client, make_tag):
+    _, token = make_tag()
+    r = client.get(f"/t/{token}")
+    assert r.headers["cache-control"] == "no-store"
+    assert "script-src 'nonce-" in r.headers["content-security-policy"]
+    assert r.headers["x-frame-options"] == "DENY"
+    assert r.headers["referrer-policy"] == "no-referrer"

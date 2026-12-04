@@ -1,0 +1,114 @@
+"""Scan handling: classify, rate-limit and queue alerts (outbox pattern)."""
+from datetime import datetime, timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.models import Alert, ScanEvent, Tag, new_id, utcnow
+from app.security import hash_ip
+
+# Precise markers on purpose: a loose "bot" match could wrongly drop a real person's scan.
+BOT_MARKERS = (
+    "googlebot", "bingbot", "yandexbot", "baiduspider", "duckduckbot", "applebot",
+    "facebookexternalhit", "facebot", "twitterbot", "slackbot", "telegrambot",
+    "discordbot", "linkedinbot", "whatsapp", "skypeuripreview", "embedly",
+    "pinterest", "curl/", "wget/", "python-requests", "python-httpx",
+    "go-http-client", "headlesschrome", "lighthouse", "uptimerobot", "pingdom",
+    "statuscake", "betteruptime",
+)
+
+
+def classify_ua(user_agent: str | None) -> str:
+    ua = (user_agent or "").strip().lower()
+    if not ua:
+        return "bot"
+    return "bot" if any(m in ua for m in BOT_MARKERS) else "browser"
+
+
+def record_scan(
+    db: Session,
+    tag: Tag,
+    *,
+    user_agent: str | None,
+    ip: str | None,
+    lat: float | None = None,
+    lng: float | None = None,
+    is_test: bool = False,
+    now: datetime | None = None,
+) -> ScanEvent:
+    """Store the scan and, if allowed, queue one alert per contact and channel.
+
+    Scan + alerts are written in ONE transaction, so an alert is never lost if the
+    process dies right after the scan. A separate worker sends them.
+
+    Locks the Tag row (SELECT ... FOR UPDATE on PostgreSQL) at the start so
+    concurrent scans cannot both pass the cooldown check.
+    """
+    s = get_settings()
+    now = now or utcnow()
+    ua_class = classify_ua(user_agent)
+
+    # Lock the tag row to serialize cooldown & daily-cap checks on PostgreSQL
+    db.execute(select(Tag.id).where(Tag.id == tag.id).with_for_update())
+
+    ev = ScanEvent(
+        id=new_id(), tag_id=tag.id, scanned_at=now, is_bot=(ua_class == "bot"), is_test=is_test,
+        ua_class=ua_class, ip_hash=hash_ip(ip, now.strftime("%Y-%m-%d")),
+        shared_lat=lat, shared_lng=lng,
+    )
+    db.add(ev)
+
+    if ev.is_bot:
+        ev.suppressed_reason = "bot"
+    elif is_test:
+        ev.suppressed_reason = "test"
+    else:
+        base = (ScanEvent.tag_id == tag.id, ScanEvent.alerts_queued.is_(True))
+        in_cooldown = db.scalar(
+            select(func.count()).select_from(ScanEvent).where(
+                *base, ScanEvent.scanned_at >= now - timedelta(seconds=s.alert_cooldown_seconds)
+            )
+        )
+        today = db.scalar(
+            select(func.count())
+            .select_from(ScanEvent)
+            .where(*base, ScanEvent.scanned_at >= now - timedelta(hours=24))
+        )
+        if in_cooldown:
+            ev.suppressed_reason = "cooldown"
+        elif today >= s.daily_alert_cap:
+            ev.suppressed_reason = "daily_cap"
+        else:
+            contacts = [
+                c for c in tag.profile.contacts
+                if not c.opted_out and (c.verified_at or not s.alert_only_verified)
+            ]
+            alerts = []
+            for c in contacts:
+                if c.phone:
+                    alerts.append(
+                        Alert(
+                            scan_event_id=ev.id,
+                            contact_id=c.id,
+                            channel="sms",
+                            next_attempt_at=now,
+                        )
+                    )
+                if c.email:
+                    alerts.append(
+                        Alert(
+                            scan_event_id=ev.id,
+                            contact_id=c.id,
+                            channel="email",
+                            next_attempt_at=now,
+                        )
+                    )
+            if alerts:
+                ev.alerts_queued = True
+                db.add_all(alerts)
+            else:
+                ev.suppressed_reason = "no_contacts"
+
+    db.commit()
+    return ev
