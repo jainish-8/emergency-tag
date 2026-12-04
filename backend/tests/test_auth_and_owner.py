@@ -3,15 +3,28 @@ from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from starlette.requests import Request
 
 from app.config import get_settings
 from app.deps import get_client_ip
-from app.models import Alert, AuditLog, AuthChallenge, EmergencyContact, Profile, Tag, User, utc_now
+from app.models import (
+    Alert,
+    AuditLog,
+    AuthChallenge,
+    EmergencyContact,
+    Profile,
+    Tag,
+    User,
+    UserSession,
+    utc_now,
+)
 from app.security import hash_secret
 from app.services.notifications import get_captured_messages
-from app.services.retention import purge_deleted_accounts
+from app.services.retention import (
+    cleanup_expired_auth_and_sessions,
+    purge_deleted_accounts,
+)
 from tests.conftest import BROWSER_UA, authenticate_client
 
 
@@ -45,6 +58,10 @@ def test_magic_link_get_does_not_consume_and_post_completes_login(client):
     # GET renders confirmation button and MUST NOT consume the token (protects against scanners)
     preview = client.get(f"/api/auth/magic-link/verify?token={raw_token}")
     assert preview.status_code == 200
+    assert preview.headers["referrer-policy"] == "no-referrer"
+    assert preview.headers["x-robots-tag"] == "noindex"
+    assert preview.headers["cache-control"] == "no-store"
+    assert "form-action 'self'" in preview.headers["content-security-policy"]
     assert 'method="post"' in preview.text
     assert client.get("/api/auth/me").status_code == 401
 
@@ -269,6 +286,67 @@ def test_scan_beacon_works_from_cross_origin_and_queues_alerts(client, db_sessio
     )
     assert resp.status_code == 204
     assert db_session.scalar(select(func.count()).select_from(Alert)) == 2
+
+
+def test_sqlite_foreign_keys_enabled(db_session):
+    if db_session.bind.dialect.name == "sqlite":
+        assert db_session.execute(text("PRAGMA foreign_keys")).scalar() == 1
+
+
+def test_magic_link_email_failure_in_background_does_not_500(client, monkeypatch, caplog):
+    def failing_send(*args, **kwargs):
+        raise RuntimeError("SMTP down")
+
+    monkeypatch.setattr("app.api.auth.send_magic_link_email", failing_send)
+    resp = client.post("/api/auth/magic-link", json={"email": "bgfail@example.com"})
+    assert resp.status_code == 200
+    assert "Unexpected error sending magic-link email" in caplog.text
+
+
+def test_cleanup_expired_auth_and_sessions(db_session):
+    now = utc_now()
+    user = User(email="cleanup@example.com")
+    db_session.add(user)
+    db_session.flush()
+
+    db_session.add_all(
+        [
+            AuthChallenge(
+                email="old@example.com",
+                token_hash=hash_secret("old-tok"),
+                code_hash=hash_secret("111111"),
+                expires_at=now - timedelta(hours=30),
+            ),
+            AuthChallenge(
+                email="fresh@example.com",
+                token_hash=hash_secret("fresh-tok"),
+                code_hash=hash_secret("222222"),
+                expires_at=now + timedelta(minutes=10),
+            ),
+            UserSession(
+                user_id=user.id,
+                token_hash=hash_secret("expired-sess"),
+                expires_at=now - timedelta(hours=30),
+            ),
+            UserSession(
+                user_id=user.id,
+                token_hash=hash_secret("revoked-sess"),
+                expires_at=now + timedelta(days=10),
+                revoked_at=now - timedelta(hours=30),
+            ),
+            UserSession(
+                user_id=user.id,
+                token_hash=hash_secret("active-sess"),
+                expires_at=now + timedelta(days=10),
+            ),
+        ]
+    )
+    db_session.commit()
+
+    counts = cleanup_expired_auth_and_sessions(db_session, grace_hours=24, now=now)
+    assert counts == {"auth_challenges": 1, "sessions": 2}
+    assert db_session.scalar(select(func.count()).select_from(AuthChallenge)) == 1
+    assert db_session.scalar(select(func.count()).select_from(UserSession)) == 1
 
 
 def test_profile_encryption_defaults_and_owner_isolation(client, db_session):

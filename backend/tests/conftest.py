@@ -17,7 +17,7 @@ os.environ["HASH_SALT"] = "test-hash-salt"
 os.environ["COOKIE_SECURE"] = "false"
 
 from app.config import get_settings
-from app.db import Base, get_db
+from app.db import Base, enable_sqlite_foreign_keys, get_db
 from app.main import create_app
 from app.models import EmergencyContact, Profile, Tag, User, utcnow
 from app.security import derive_token, encrypt_json, hash_token
@@ -40,6 +40,7 @@ def test_engine():
             connect_args={"check_same_thread": False},
             poolclass=StaticPool,
         )
+        enable_sqlite_foreign_keys(engine)
     else:
         engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
     yield engine

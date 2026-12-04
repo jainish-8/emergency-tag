@@ -1,8 +1,13 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import AliasChoices, Field, field_validator
+from cryptography.fernet import Fernet
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_DEV_SECRET_KEY = "dev-only-change-me-32-bytes-minimum-secret-key"
+_DEV_DATA_ENCRYPTION_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+_DEV_HASH_SALT = "dev-only-change-me-hash-salt"
 
 
 class Settings(BaseSettings):
@@ -27,11 +32,14 @@ class Settings(BaseSettings):
         "postgresql+psycopg://resq:resq_dev_password@localhost:5432/resq_tag"
     )
 
-    # Secrets — override all three in staging/production
-    SECRET_KEY: str = "dev-only-change-me-32-bytes-minimum-secret-key"
+    # Secrets — override all three in staging/production.
+    # NEVER rotate SECRET_KEY or HASH_SALT once tags or user sessions exist:
+    # rotating SECRET_KEY breaks all printed QR stickers, and rotating HASH_SALT
+    # invalidates all stored token/session/IP hashes.
+    SECRET_KEY: str = _DEV_SECRET_KEY
     # 32-byte URL-safe base64 key for Fernet
-    DATA_ENCRYPTION_KEY: str = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
-    HASH_SALT: str = "dev-only-change-me-hash-salt"
+    DATA_ENCRYPTION_KEY: str = _DEV_DATA_ENCRYPTION_KEY
+    HASH_SALT: str = _DEV_HASH_SALT
 
     # Auth & sessions
     SESSION_COOKIE_NAME: str = "resq_session"
@@ -76,6 +84,31 @@ class Settings(BaseSettings):
     @classmethod
     def strip_trailing_slash(cls, v: str) -> str:
         return v.rstrip("/")
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> "Settings":
+        if self.ENV in ("production", "staging"):
+            if (
+                not self.SECRET_KEY
+                or self.SECRET_KEY == _DEV_SECRET_KEY
+                or len(self.SECRET_KEY) < 32
+            ):
+                raise ValueError(
+                    "SECRET_KEY must be set to a unique >=32-char value in staging/production"
+                )
+            if not self.HASH_SALT or self.HASH_SALT == _DEV_HASH_SALT or len(self.HASH_SALT) < 16:
+                raise ValueError(
+                    "HASH_SALT must be set to a unique >=16-char value in staging/production"
+                )
+            if not self.DATA_ENCRYPTION_KEY or self.DATA_ENCRYPTION_KEY == _DEV_DATA_ENCRYPTION_KEY:
+                raise ValueError(
+                    "DATA_ENCRYPTION_KEY must be set to a unique Fernet key in staging/production"
+                )
+            try:
+                Fernet(self.DATA_ENCRYPTION_KEY.encode("utf-8"))
+            except Exception as exc:
+                raise ValueError("DATA_ENCRYPTION_KEY must be a valid Fernet key") from exc
+        return self
 
     @property
     def base_url(self) -> str:

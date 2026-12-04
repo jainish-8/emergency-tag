@@ -1,6 +1,8 @@
 import pytest
 from cryptography.fernet import Fernet
+from pydantic import ValidationError
 
+from app.config import Settings
 from app.security import (
     decrypt_json,
     decrypt_text,
@@ -67,3 +69,34 @@ def test_signed_payload_verification_and_expiry():
     # Non-ASCII tokens must return None cleanly instead of raising UnicodeEncodeError
     assert verify_signed_payload("héllo.world") is None
     assert verify_signed_payload("hello.wörld") is None
+
+
+def test_production_settings_reject_default_or_weak_secrets():
+    valid_fernet = Fernet.generate_key().decode("utf-8")
+
+    with pytest.raises(ValidationError):
+        Settings(ENV="production")
+
+    with pytest.raises(ValidationError):
+        Settings(
+            ENV="production",
+            SECRET_KEY="unique-production-secret-key-at-least-32-chars",
+            HASH_SALT="dev-only-change-me-hash-salt",
+            DATA_ENCRYPTION_KEY=valid_fernet,
+        )
+
+    with pytest.raises(ValidationError):
+        Settings(
+            ENV="production",
+            SECRET_KEY="unique-production-secret-key-at-least-32-chars",
+            HASH_SALT="unique-production-hash-salt-1234",
+            DATA_ENCRYPTION_KEY="not-a-valid-fernet-key",
+        )
+
+    ok = Settings(
+        ENV="production",
+        SECRET_KEY="unique-production-secret-key-at-least-32-chars",
+        HASH_SALT="unique-production-hash-salt-1234",
+        DATA_ENCRYPTION_KEY=valid_fernet,
+    )
+    assert ok.ENV == "production"

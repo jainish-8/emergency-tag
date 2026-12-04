@@ -21,7 +21,10 @@ STRINGS = {
         "call_108": "Call 108 (ambulance, where available)",
         "call_contact": "Call",
         "last_verified": "Information last verified",
-        "disclaimer": "Information entered by the owner. Not medical advice. In an emergency always call 112.",
+        "disclaimer": (
+            "Information entered by the owner. Not medical advice. "
+            "In an emergency always call 112."
+        ),
         "inactive_title": "This tag is not active",
         "inactive_text": "If this is an emergency, call 112.",
         "flag_diabetic": "Diabetic",

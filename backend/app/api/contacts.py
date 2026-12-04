@@ -1,3 +1,4 @@
+import secrets
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -224,9 +225,22 @@ def delete_contact(
     db.commit()
 
 
+def _confirm_headers(nonce: str) -> dict[str, str]:
+    return {
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Robots-Tag": "noindex",
+        "Content-Security-Policy": (
+            f"default-src 'none'; style-src 'nonce-{nonce}'; "
+            "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        ),
+    }
+
+
 @router.get("/contacts/verify/{token}", response_class=HTMLResponse)
 def preview_verify_contact(token: str, request: Request) -> HTMLResponse:
     """Render confirmation button so email/SMS link scanners do not auto-verify on GET."""
+    nonce = secrets.token_urlsafe(16)
     return templates.TemplateResponse(
         request=request,
         name="confirm_action.html",
@@ -238,8 +252,9 @@ def preview_verify_contact(token: str, request: Request) -> HTMLResponse:
             "token": "",
             "redirect_flag": False,
             "danger": False,
+            "nonce": nonce,
         },
-        headers={"Cache-Control": "no-store"},
+        headers=_confirm_headers(nonce),
     )
 
 
@@ -270,6 +285,7 @@ def verify_contact(token: str, db: Session = Depends(get_db)) -> dict[str, str]:
 @router.get("/contacts/opt-out/{token}", response_class=HTMLResponse)
 def preview_opt_out_contact(token: str, request: Request) -> HTMLResponse:
     """Render confirmation button so link previews do not accidentally opt out contacts."""
+    nonce = secrets.token_urlsafe(16)
     return templates.TemplateResponse(
         request=request,
         name="confirm_action.html",
@@ -281,8 +297,9 @@ def preview_opt_out_contact(token: str, request: Request) -> HTMLResponse:
             "token": "",
             "redirect_flag": False,
             "danger": True,
+            "nonce": nonce,
         },
-        headers={"Cache-Control": "no-store"},
+        headers=_confirm_headers(nonce),
     )
 
 

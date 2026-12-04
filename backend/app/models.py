@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -183,6 +184,14 @@ class Tag(Base):
 
 class ScanEvent(Base):
     __tablename__ = "scan_events"
+    __table_args__ = (
+        Index(
+            "ix_scan_events_tag_id_alerts_queued_scanned_at",
+            "tag_id",
+            "alerts_queued",
+            "scanned_at",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
     tag_id: Mapped[uuid.UUID] = mapped_column(
@@ -212,6 +221,9 @@ class ScanEvent(Base):
 
 class Alert(Base):
     __tablename__ = "alerts"
+    __table_args__ = (
+        Index("ix_alerts_status_next_attempt_at", "status", "next_attempt_at"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
     scan_event_id: Mapped[uuid.UUID] = mapped_column(

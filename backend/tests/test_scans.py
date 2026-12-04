@@ -23,10 +23,14 @@ def test_cooldown_suppresses_second_scan(db, make_tag):
     tag, _ = make_tag()
     now = utcnow()
     first = record_scan(db, tag, user_agent=BROWSER_UA, ip="1.1.1.1", now=now)
-    second = record_scan(db, tag, user_agent=BROWSER_UA, ip="2.2.2.2", now=now + timedelta(seconds=60))
+    second = record_scan(
+        db, tag, user_agent=BROWSER_UA, ip="2.2.2.2", now=now + timedelta(seconds=60)
+    )
     assert first.alerts_queued and not second.alerts_queued
     assert second.suppressed_reason == "cooldown"
-    later = record_scan(db, tag, user_agent=BROWSER_UA, ip="3.3.3.3", now=now + timedelta(seconds=700))
+    later = record_scan(
+        db, tag, user_agent=BROWSER_UA, ip="3.3.3.3", now=now + timedelta(seconds=700)
+    )
     assert later.alerts_queued
 
 
@@ -34,7 +38,9 @@ def test_daily_cap(db, make_tag):
     tag, _ = make_tag()
     now = utcnow()
     results = [
-        record_scan(db, tag, user_agent=BROWSER_UA, ip="1.1.1.1", now=now + timedelta(minutes=11 * i))
+        record_scan(
+            db, tag, user_agent=BROWSER_UA, ip="1.1.1.1", now=now + timedelta(minutes=11 * i)
+        )
         for i in range(12)
     ]
     assert sum(r.alerts_queued for r in results) == 10  # DAILY_ALERT_CAP default
@@ -51,9 +57,13 @@ def test_bots_and_previews_never_alert(db, make_tag):
 
 
 def test_real_phone_user_agents_are_not_bots():
-    for ua in (BROWSER_UA,
-               "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1",
-               "Mozilla/5.0 (Linux; Android 10; Cubot X30) AppleWebKit/537.36 Chrome/110 Mobile Safari/537.36"):
+    for ua in (
+        BROWSER_UA,
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+        "AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1",
+        "Mozilla/5.0 (Linux; Android 10; Cubot X30) "
+        "AppleWebKit/537.36 Chrome/110 Mobile Safari/537.36",
+    ):
         assert classify_ua(ua) == "browser"
 
 

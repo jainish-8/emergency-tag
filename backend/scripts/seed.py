@@ -21,8 +21,15 @@ def main() -> None:
             public_fields=DEFAULT_PUBLIC_FIELDS, last_verified_at=utcnow(),
         )
         profile.contacts = [
-            EmergencyContact(name="Mom", relation="Mother", phone="+919876500001", email="mom@example.com",
-                             priority=1, show_number_on_page=True, verified_at=utcnow()),
+            EmergencyContact(
+                name="Mom",
+                relation="Mother",
+                phone="+919876500001",
+                email="mom@example.com",
+                priority=1,
+                show_number_on_page=True,
+                verified_at=utcnow(),
+            ),
             EmergencyContact(name="Dad", relation="Father", phone="+919876500002", priority=2),
         ]
         tag = Tag(profile=profile, label="Rohan's helmet", type="helmet", token_hash="pending")
@@ -32,7 +39,8 @@ def main() -> None:
         db.commit()
 
         url = tag_url(tag.id, tag.token_version)
-        out = Path("out"); out.mkdir(exist_ok=True)
+        out = Path("out")
+        out.mkdir(exist_ok=True)
         (out / "demo_tag_qr.svg").write_bytes(make_qr_svg(url))
         print("Demo tag URL :", url)
         print("QR written to:", out / "demo_tag_qr.svg")

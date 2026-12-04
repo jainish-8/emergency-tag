@@ -1,10 +1,21 @@
 import hmac
+import logging
+import secrets
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select, update
@@ -27,9 +38,23 @@ from app.security import (
 from app.services.notifications import send_magic_link_email
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+logger = logging.getLogger("resq.auth")
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+
+
+def _send_magic_link_background(to_email: str, raw_token: str, otp_code: str) -> None:
+    try:
+        result = send_magic_link_email(to_email=to_email, raw_token=raw_token, otp_code=otp_code)
+        if not result.ok:
+            logger.error(
+                "Magic-link email delivery failed for %s: %s",
+                to_email,
+                result.error,
+            )
+    except Exception:
+        logger.exception("Unexpected error sending magic-link email to %s", to_email)
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -104,7 +129,10 @@ def _create_session_and_set_cookie(
 
 @router.post("/magic-link", response_model=MagicLinkResponse)
 def request_magic_link(
-    payload: MagicLinkRequest, request: Request, db: Session = Depends(get_db)
+    payload: MagicLinkRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
 ) -> MagicLinkResponse:
     settings = get_settings()
     normalized_email = payload.email.strip().lower()
@@ -167,7 +195,12 @@ def request_magic_link(
     db.add(challenge)
     db.commit()
 
-    send_magic_link_email(to_email=normalized_email, raw_token=raw_token, otp_code=otp_code)
+    background_tasks.add_task(
+        _send_magic_link_background,
+        normalized_email,
+        raw_token,
+        otp_code,
+    )
     return generic_response
 
 
@@ -265,6 +298,7 @@ def preview_magic_link(
 ) -> HTMLResponse:
     """Render a confirmation button so email link scanners cannot consume the token on GET."""
     settings = get_settings()
+    nonce = secrets.token_urlsafe(16)
     return templates.TemplateResponse(
         request=request,
         name="confirm_action.html",
@@ -276,8 +310,17 @@ def preview_magic_link(
             "token": token,
             "redirect_flag": redirect,
             "danger": False,
+            "nonce": nonce,
         },
-        headers={"Cache-Control": "no-store"},
+        headers={
+            "Cache-Control": "no-store",
+            "Referrer-Policy": "no-referrer",
+            "X-Robots-Tag": "noindex",
+            "Content-Security-Policy": (
+                f"default-src 'none'; style-src 'nonce-{nonce}'; "
+                "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+            ),
+        },
     )
 
 

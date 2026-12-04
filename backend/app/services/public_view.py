@@ -28,11 +28,18 @@ def build_public_view(profile: Profile) -> dict:
     allowed = set(profile.public_fields or []) & ALLOWED_PUBLIC_FIELDS
     medical = decrypt_json(profile.medical_data_enc) if profile.medical_data_enc else {}
 
+    raw_blood_group = (profile.blood_group or "").strip()
+    blood_group = (
+        raw_blood_group
+        if "blood_group" in allowed and raw_blood_group and raw_blood_group.lower() != "unknown"
+        else None
+    )
+
     view: dict = {
         "first_name": profile.display_first_name,
         "last_verified": profile.last_verified_at,
         "age_band": profile.age_band if "age_band" in allowed else None,
-        "blood_group": profile.blood_group if "blood_group" in allowed else None,
+        "blood_group": blood_group,
     }
     for key in ("critical_flags", "allergies", "conditions", "medicines", "preferred_hospital"):
         view[key] = medical.get(key) if key in allowed else None

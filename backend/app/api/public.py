@@ -30,9 +30,11 @@ TRANSPARENT_GIF = (
 
 def _apply_public_headers(response: Response, nonce: str) -> None:
     response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Robots-Tag"] = "noindex"
     response.headers["Content-Security-Policy"] = (
         f"default-src 'none'; style-src 'nonce-{nonce}'; "
-        f"script-src 'nonce-{nonce}'; img-src 'self'; connect-src 'self'"
+        f"script-src 'nonce-{nonce}'; img-src 'self'; connect-src 'self'; "
+        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     )
 
 

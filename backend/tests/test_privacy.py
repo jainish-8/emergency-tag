@@ -25,13 +25,28 @@ def test_contact_number_hidden_by_default(client, make_tag):
 
 
 def test_contact_number_shown_only_when_owner_enabled(client, make_tag):
-    contacts = [EmergencyContact(name="Mom", relation="Mother", phone="+91 99999-00000", priority=1, show_number_on_page=True)]
+    contacts = [
+        EmergencyContact(
+            name="Mom",
+            relation="Mother",
+            phone="+91 99999-00000",
+            priority=1,
+            show_number_on_page=True,
+        )
+    ]
     _, token = make_tag(contacts=contacts)
     assert "tel:+919999900000" in client.get(f"/t/{token}").text
 
 
 def test_opted_out_contact_never_shown(client, make_tag):
-    contacts = [EmergencyContact(name="Mom", phone="+919999900000", show_number_on_page=True, opted_out=True)]
+    contacts = [
+        EmergencyContact(
+            name="Mom",
+            phone="+919999900000",
+            show_number_on_page=True,
+            opted_out=True,
+        )
+    ]
     _, token = make_tag(contacts=contacts)
     assert "9999900000" not in client.get(f"/t/{token}").text
 
@@ -61,6 +76,25 @@ def test_security_headers_and_no_cache(client, make_tag):
     _, token = make_tag()
     r = client.get(f"/t/{token}")
     assert r.headers["cache-control"] == "no-store"
-    assert "script-src 'nonce-" in r.headers["content-security-policy"]
+    assert r.headers["x-robots-tag"] == "noindex"
+    csp = r.headers["content-security-policy"]
+    assert "script-src 'nonce-" in csp
+    assert "base-uri 'none'" in csp
+    assert "form-action 'none'" in csp
+    assert "frame-ancestors 'none'" in csp
     assert r.headers["x-frame-options"] == "DENY"
     assert r.headers["referrer-policy"] == "no-referrer"
+
+
+def test_unknown_or_empty_blood_group_is_not_shown(client, db, make_tag):
+    tag, token = make_tag(public_fields=["blood_group"])
+    tag.profile.blood_group = "unknown"
+    db.commit()
+    html = client.get(f"/t/{token}").text
+    assert "unknown" not in html.lower()
+    assert "Blood group" not in html
+
+    tag.profile.blood_group = ""
+    db.commit()
+    html_empty = client.get(f"/t/{token}").text
+    assert "Blood group" not in html_empty
