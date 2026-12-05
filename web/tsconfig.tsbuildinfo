@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/api/client.ts","./src/api/schema.d.ts","./src/components/layout.tsx","./src/constants/medical.ts","./src/context/authcontext.tsx","./src/pages/accountpage.tsx","./src/pages/dashboardpage.tsx","./src/pages/loginpage.tsx","./src/pages/profiledetailpage.tsx","./src/pages/scanspage.tsx"],"errors":true,"version":"5.9.3"}

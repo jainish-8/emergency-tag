@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -10,7 +10,7 @@ from app.deps import get_current_user, record_audit_log
 from app.models import Profile, Tag, User
 from app.schemas import TagCreate, TagResponse, TagUpdate
 from app.security import derive_token, hash_token
-from app.services.qr import tag_url
+from app.services.qr import make_qr_svg, make_sticker_pdf, tag_url
 
 router = APIRouter(prefix="/api/tags", tags=["tags"])
 
@@ -198,3 +198,47 @@ def regenerate_tag(
     db.commit()
     db.refresh(tag)
     return tag_to_response(tag)
+
+
+@router.get("/{tag_id}/qr.svg")
+def download_tag_qr_svg(
+    tag_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    tag = _get_owned_tag(db, tag_id, current_user)
+    if tag.status == "revoked":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot download QR for a revoked tag; regenerate first",
+        )
+    svg = make_qr_svg(tag_url(str(tag.id), tag.token_version))
+    return Response(
+        content=svg,
+        media_type="image/svg+xml",
+        headers={"Content-Disposition": f'inline; filename="tag-{tag.id}.svg"'},
+    )
+
+
+@router.get("/{tag_id}/sticker.pdf")
+def download_tag_sticker_pdf(
+    tag_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    tag = _get_owned_tag(db, tag_id, current_user)
+    if tag.status == "revoked":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot download sticker PDF for a revoked tag; regenerate first",
+        )
+    pdf = make_sticker_pdf(
+        tag_url(str(tag.id), tag.token_version),
+        label=tag.label,
+        tag_type=tag.type,
+    )
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="sticker-{tag.id}.pdf"'},
+    )

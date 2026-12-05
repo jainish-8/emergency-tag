@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models import Alert, ScanEvent, Tag, new_id, utcnow
-from app.security import hash_ip
+from app.security import generate_random_token, hash_ip, hash_token
 
 # Precise markers on purpose: a loose "bot" match could wrongly drop a real person's scan.
 BOT_MARKERS = (
@@ -84,27 +84,31 @@ def record_scan(
                 c for c in tag.profile.contacts
                 if not c.opted_out and (c.verified_at or not s.alert_only_verified)
             ]
-            alerts = []
+            pending_targets: list[tuple] = []
             for c in contacts:
                 if c.phone:
-                    alerts.append(
-                        Alert(
-                            scan_event_id=ev.id,
-                            contact_id=c.id,
-                            channel="sms",
-                            next_attempt_at=now,
-                        )
-                    )
+                    pending_targets.append((c.id, "sms"))
                 if c.email:
-                    alerts.append(
-                        Alert(
-                            scan_event_id=ev.id,
-                            contact_id=c.id,
-                            channel="email",
-                            next_attempt_at=now,
-                        )
+                    pending_targets.append((c.id, "email"))
+            if pending_targets:
+                raw_alert_token = generate_random_token(24)
+                ev.alert_token_hash = hash_token(raw_alert_token)
+                ev.alert_token_expires_at = now + timedelta(hours=24)
+                alert_context = {
+                    "raw_alert_token": raw_alert_token,
+                    "tag_label": tag.label,
+                    "first_name": tag.profile.display_first_name,
+                }
+                alerts = [
+                    Alert(
+                        scan_event_id=ev.id,
+                        contact_id=contact_id,
+                        channel=channel,
+                        payload=dict(alert_context),
+                        next_attempt_at=now,
                     )
-            if alerts:
+                    for contact_id, channel in pending_targets
+                ]
                 ev.alerts_queued = True
                 db.add_all(alerts)
             else:

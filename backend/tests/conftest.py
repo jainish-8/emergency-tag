@@ -49,6 +49,7 @@ def test_engine():
 
 @pytest.fixture()
 def db(test_engine):
+    clear_captured_messages()
     Base.metadata.drop_all(bind=test_engine)
     Base.metadata.create_all(bind=test_engine)
     testing_session = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
@@ -58,6 +59,7 @@ def db(test_engine):
     finally:
         session.close()
         Base.metadata.drop_all(bind=test_engine)
+        clear_captured_messages()
 
 
 @pytest.fixture()

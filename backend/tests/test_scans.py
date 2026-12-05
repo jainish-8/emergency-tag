@@ -2,7 +2,8 @@ from datetime import timedelta
 
 from sqlalchemy import func, select
 
-from app.models import Alert, EmergencyContact, ScanEvent, utcnow
+from app.models import Alert, AlertDelivery, EmergencyContact, ScanEvent, utcnow
+from app.security import hash_token
 from app.services.scans import classify_ua, record_scan
 from tests.conftest import BROWSER_UA
 
@@ -139,3 +140,92 @@ def test_record_scan_acquires_for_update_tag_lock(db, make_tag, monkeypatch):
         if hasattr(stmt, "compile")
     ]
     assert any("FOR UPDATE" in sql for sql in compiled)
+
+
+def test_queued_scan_stores_alert_token_hash_24h_expiry_and_payload(db, make_tag):
+    assert AlertDelivery is Alert
+    tag, _ = make_tag()
+    now = utcnow()
+    ev = record_scan(db, tag, user_agent=BROWSER_UA, ip="1.2.3.4", now=now)
+
+    assert ev.alerts_queued is True
+    assert ev.alert_token_hash is not None
+    assert len(ev.alert_token_hash) == 64
+    assert ev.acknowledged_at is None
+    assert ev.alert_token_expires_at is not None
+    expires_at = ev.alert_token_expires_at.replace(tzinfo=now.tzinfo)
+    assert expires_at - now == timedelta(hours=24)
+
+    assert len(ev.alerts) == 2
+    tokens = set()
+    for alert in ev.alerts:
+        assert alert.attempt_count == 0
+        assert alert.last_error is None
+        assert alert.sent_at is None
+        assert alert.provider_message_id is None
+        assert alert.payload is not None
+        raw_token = alert.payload["raw_alert_token"]
+        assert raw_token != ev.alert_token_hash
+        assert hash_token(raw_token) == ev.alert_token_hash
+        tokens.add(raw_token)
+    assert len(tokens) == 1
+
+
+def test_suppressed_scan_does_not_generate_alert_token(db, make_tag):
+    tag, _ = make_tag()
+    bot_ev = record_scan(db, tag, user_agent="Googlebot/2.1", ip="1.2.3.4")
+    assert bot_ev.alerts_queued is False
+    assert bot_ev.alert_token_hash is None
+    assert bot_ev.alert_token_expires_at is None
+
+    test_ev = record_scan(db, tag, user_agent=BROWSER_UA, ip="1.2.3.4", is_test=True)
+    assert test_ev.alerts_queued is False
+    assert test_ev.alert_token_hash is None
+    assert test_ev.alert_token_expires_at is None
+
+
+def test_owner_scan_history_and_test_alert_endpoint(client):
+    from app.services.notifications import get_captured_messages
+    from tests.conftest import authenticate_client
+
+    authenticate_client(client, "scanhist@example.com")
+    profile = client.post(
+        "/api/profiles",
+        json={"display_first_name": "Kiran", "age_band": "18-30", "blood_group": "A+"},
+    ).json()
+    tag = client.post(
+        "/api/tags",
+        json={"profile_id": profile["id"], "label": "Work Bag", "tag_type": "bag"},
+    ).json()
+
+    # Without contacts, test alert returns 400
+    assert (
+        client.post("/api/alerts/test", json={"profile_id": profile["id"]}).status_code == 400
+    )
+
+    client.post(
+        f"/api/profiles/{profile['id']}/contacts",
+        json={"name": "Mom", "relation": "Mother", "phone": "9876543210", "email": "m@ex.com"},
+    )
+    before = len(get_captured_messages())
+    test_resp = client.post("/api/alerts/test", json={"profile_id": profile["id"]})
+    assert test_resp.status_code == 200
+    body = test_resp.json()
+    assert body["queued_count"] == 2
+    assert body["sent_count"] == 2
+    assert body["failed_count"] == 0
+    assert "/a/" in body["alert_url"]
+    assert len(get_captured_messages()) == before + 2
+
+    scans_resp = client.get("/api/scans")
+    assert scans_resp.status_code == 200
+    scans = scans_resp.json()
+    assert len(scans) == 1
+    assert scans[0]["tag_id"] == tag["id"]
+    assert scans[0]["is_test"] is True
+    assert len(scans[0]["alerts"]) == 2
+    assert all(a["status"] == "sent" for a in scans[0]["alerts"])
+
+    # Other user cannot see scanhist's scans
+    authenticate_client(client, "stranger@example.com")
+    assert client.get("/api/scans").json() == []

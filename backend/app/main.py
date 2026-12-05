@@ -1,3 +1,4 @@
+import logging
 from urllib.parse import urlparse
 
 from fastapi import Depends, FastAPI, Request, Response
@@ -5,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from app.api import account, auth, contacts, profiles, public, tags
+from app.api import account, auth, contacts, profiles, public, scans, tags
 from app.config import get_settings
 from app.db import check_db_health, get_db
 
@@ -23,6 +24,13 @@ def _extract_origin(url: str | None) -> str | None:
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    if settings.ENV == "development":
+        resq_logger = logging.getLogger("resq")
+        resq_logger.setLevel(logging.INFO)
+        if not resq_logger.handlers:
+            handler = logging.StreamHandler()
+            handler.setFormatter(logging.Formatter("%(levelname)s: %(name)s: %(message)s"))
+            resq_logger.addHandler(handler)
     allowed_origins = {
         origin
         for origin in (
@@ -49,8 +57,8 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def csrf_origin_and_security_headers(request: Request, call_next):
-        is_public_scan_path = request.url.path.startswith("/t/")
-        if request.method in MUTATING_METHODS and not is_public_scan_path:
+        is_public_unauthenticated_path = request.url.path.startswith(("/t/", "/a/"))
+        if request.method in MUTATING_METHODS and not is_public_unauthenticated_path:
             origin = request.headers.get("origin")
             if origin is not None:
                 normalized = _extract_origin(origin)
@@ -82,6 +90,7 @@ def create_app() -> FastAPI:
     app.include_router(profiles.router)
     app.include_router(contacts.router)
     app.include_router(tags.router)
+    app.include_router(scans.router)
     app.include_router(account.router)
     app.include_router(public.router)
 

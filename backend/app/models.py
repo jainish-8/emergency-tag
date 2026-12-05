@@ -209,6 +209,13 @@ class ScanEvent(Base):
     alerts_queued: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     suppressed_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
     alert_group_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True, nullable=True)
+    alert_token_hash: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    alert_token_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    acknowledged_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     tag: Mapped["Tag"] = relationship(back_populates="scan_events")
     alerts: Mapped[list["Alert"]] = relationship(
@@ -233,21 +240,18 @@ class Alert(Base):
         Uuid, ForeignKey("emergency_contacts.id", ondelete="CASCADE"), index=True, nullable=False
     )
     channel: Mapped[str] = mapped_column(String(16), nullable=False)  # sms | email
-    alert_token_hash: Mapped[str | None] = mapped_column(
-        String(64), unique=True, index=True, nullable=True
-    )
-    alert_token_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    payload: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     status: Mapped[str] = mapped_column(
         String(24), default="pending", index=True, nullable=False
     )
-    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    next_attempt_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utc_now, index=True, nullable=False
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=utc_now, index=True, nullable=True
     )
     provider_message_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )
@@ -257,6 +261,9 @@ class Alert(Base):
     acknowledgements: Mapped[list["Acknowledgement"]] = relationship(
         back_populates="alert", cascade="all, delete-orphan"
     )
+
+
+AlertDelivery = Alert
 
 
 class ScannerUpdate(Base):

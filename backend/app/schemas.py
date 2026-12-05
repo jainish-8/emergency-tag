@@ -292,3 +292,45 @@ class AccountExportResponse(BaseModel):
     tags: list[TagResponse]
     consents: list[ConsentResponse]
     scan_events: list[dict[str, Any]]
+
+
+# --- Scan History & Test Alert Schemas ---
+
+
+class ScanAlertStatusItem(BaseModel):
+    id: uuid.UUID
+    contact_name: str
+    channel: str
+    status: str
+    attempt_count: int
+    sent_at: datetime | None
+    last_error: str | None
+
+
+class ScanHistoryItem(BaseModel):
+    id: uuid.UUID
+    tag_id: uuid.UUID
+    tag_label: str
+    profile_id: uuid.UUID
+    profile_name: str
+    scanned_at: datetime
+    is_bot: bool
+    is_test: bool
+    alerts_queued: bool
+    suppressed_reason: str | None
+    acknowledged_at: datetime | None
+    shared_lat: float | None
+    shared_lng: float | None
+    alerts: list[ScanAlertStatusItem]
+
+
+class TestAlertRequest(BaseModel):
+    profile_id: uuid.UUID
+
+
+class TestAlertResponse(BaseModel):
+    scan_event_id: uuid.UUID
+    queued_count: int
+    sent_count: int
+    failed_count: int
+    alert_url: str

@@ -59,8 +59,21 @@ class Settings(BaseSettings):
 
     # Notification providers
     SMS_PROVIDER: str = "console"
+    SMS_WEBHOOK_URL: str = ""
+    SMS_API_KEY: str = ""
+    WHATSAPP_PROVIDER: str = "console"
+    WHATSAPP_WEBHOOK_URL: str = ""
+    WHATSAPP_API_KEY: str = ""
     EMAIL_PROVIDER: str = "console"
+    EMAIL_WEBHOOK_URL: str = ""
+    EMAIL_API_KEY: str = ""
     EMAIL_FROM: str = "alerts@resqtag.example"
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_USE_TLS: bool = True
+    SMTP_USE_SSL: bool = False
 
     # Rate limits & caps
     alert_cooldown_seconds: int = Field(

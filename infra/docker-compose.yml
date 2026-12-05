@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: resq_dev_password
       POSTGRES_DB: resq_tag
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - resq_pgdata:/var/lib/postgresql/data
     healthcheck:

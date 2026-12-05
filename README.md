@@ -21,8 +21,16 @@ cp .env.example .env
 ```bash
 cd backend
 .venv\Scripts\python -m pytest -q
-.venv\Scripts\python -m ruff check app tests
+.venv\Scripts\python -m ruff check .
 ```
+
+### 4. Run the Owner Dashboard (`web/`)
+```bash
+cd web
+npm install
+npm run dev
+```
+Open `http://localhost:5173` (Vite proxies `/api`, `/t`, `/a`, `/health` to `http://localhost:8000`).
 
 ## Production Secrets Policy
 

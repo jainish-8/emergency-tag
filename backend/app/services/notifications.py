@@ -1,7 +1,11 @@
 import logging
+import smtplib
 import uuid
 from dataclasses import dataclass
-from typing import Protocol
+from email.message import EmailMessage as MimeEmailMessage
+from typing import Any, Protocol
+
+import httpx
 
 from app.config import get_settings
 
@@ -17,7 +21,7 @@ class DeliveryResult:
 
 @dataclass(slots=True)
 class CapturedMessage:
-    channel: str  # "sms" | "email"
+    channel: str  # "sms" | "whatsapp" | "email"
     recipient: str
     subject: str | None
     body: str
@@ -26,6 +30,10 @@ class CapturedMessage:
 
 class SmsProvider(Protocol):
     def send_sms(self, to_phone: str, body: str) -> DeliveryResult: ...
+
+
+class WhatsAppProvider(Protocol):
+    def send_whatsapp(self, to_phone: str, body: str) -> DeliveryResult: ...
 
 
 class EmailProvider(Protocol):
@@ -44,54 +52,303 @@ def clear_captured_messages() -> None:
     _SENT_MESSAGES.clear()
 
 
+def _record_console_message(
+    channel: str, recipient: str, body: str, subject: str | None = None
+) -> DeliveryResult:
+    msg_id = f"console-{channel}-{uuid.uuid4().hex[:12]}"
+    _SENT_MESSAGES.append(
+        CapturedMessage(
+            channel=channel,
+            recipient=recipient,
+            subject=subject,
+            body=body,
+            message_id=msg_id,
+        )
+    )
+    if subject:
+        logger.info("%s [console] -> %s | %s | %s", channel.upper(), recipient, subject, body)
+        if get_settings().ENV == "development":
+            print(
+                f"\n[DEV {channel.upper()}] To: {recipient}\nSubject: {subject}\n{body}\n",
+                flush=True,
+            )
+    else:
+        logger.info("%s [console] -> %s | %s", channel.upper(), recipient, body)
+        if get_settings().ENV == "development":
+            print(f"\n[DEV {channel.upper()}] To: {recipient}\n{body}\n", flush=True)
+    return DeliveryResult(ok=True, provider_message_id=msg_id)
+
+
+def _post_http_delivery(
+    url: str,
+    api_key: str,
+    payload: dict[str, Any],
+    *,
+    channel: str,
+) -> DeliveryResult:
+    if not url:
+        return DeliveryResult(ok=False, error=f"{channel.upper()} webhook URL is not configured")
+
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    try:
+        with httpx.Client(timeout=10.0) as client:
+            resp = client.post(url, json=payload, headers=headers)
+    except httpx.HTTPError as exc:
+        return DeliveryResult(ok=False, error=f"{channel} HTTP error: {exc}"[:500])
+
+    if 200 <= resp.status_code < 300:
+        msg_id: str | None = None
+        try:
+            data = resp.json()
+            if isinstance(data, dict):
+                raw_id = data.get("id") or data.get("message_id")
+                if raw_id is not None:
+                    msg_id = str(raw_id)
+        except ValueError:
+            pass
+        return DeliveryResult(
+            ok=True,
+            provider_message_id=msg_id or f"http-{channel}-{uuid.uuid4().hex[:12]}",
+        )
+
+    return DeliveryResult(
+        ok=False,
+        error=f"{channel} provider HTTP {resp.status_code}: {resp.text[:300]}"[:500],
+    )
+
+
 class ConsoleSmsProvider:
     """Development/test SMS provider that logs and records messages locally."""
 
     def send_sms(self, to_phone: str, body: str) -> DeliveryResult:
-        msg_id = f"console-sms-{uuid.uuid4().hex[:12]}"
-        _SENT_MESSAGES.append(
-            CapturedMessage(
-                channel="sms",
-                recipient=to_phone,
-                subject=None,
-                body=body,
-                message_id=msg_id,
-            )
-        )
-        logger.info("SMS [console] -> %s | %s", to_phone, body)
-        return DeliveryResult(ok=True, provider_message_id=msg_id)
+        return _record_console_message("sms", to_phone, body)
+
+
+class ConsoleWhatsAppProvider:
+    """Development/test WhatsApp provider that logs and records messages locally."""
+
+    def send_whatsapp(self, to_phone: str, body: str) -> DeliveryResult:
+        return _record_console_message("whatsapp", to_phone, body)
 
 
 class ConsoleEmailProvider:
     """Development/test email provider that logs and records messages locally."""
 
     def send_email(self, to_email: str, subject: str, body: str) -> DeliveryResult:
-        msg_id = f"console-email-{uuid.uuid4().hex[:12]}"
-        _SENT_MESSAGES.append(
-            CapturedMessage(
-                channel="email",
-                recipient=to_email,
-                subject=subject,
-                body=body,
-                message_id=msg_id,
-            )
+        return _record_console_message("email", to_email, body, subject=subject)
+
+
+class HttpSmsProvider:
+    """Real HTTP gateway adapter for SMS delivery."""
+
+    def __init__(self, url: str, api_key: str = "") -> None:
+        self.url = url
+        self.api_key = api_key
+
+    def send_sms(self, to_phone: str, body: str) -> DeliveryResult:
+        return _post_http_delivery(
+            self.url,
+            self.api_key,
+            {"to": to_phone, "body": body},
+            channel="sms",
         )
-        logger.info("EMAIL [console] -> %s | %s | %s", to_email, subject, body)
-        return DeliveryResult(ok=True, provider_message_id=msg_id)
+
+
+class HttpWhatsAppProvider:
+    """Real HTTP gateway adapter for WhatsApp delivery."""
+
+    def __init__(self, url: str, api_key: str = "") -> None:
+        self.url = url
+        self.api_key = api_key
+
+    def send_whatsapp(self, to_phone: str, body: str) -> DeliveryResult:
+        return _post_http_delivery(
+            self.url,
+            self.api_key,
+            {"to": to_phone, "body": body},
+            channel="whatsapp",
+        )
+
+
+class HttpEmailProvider:
+    """Real HTTP gateway adapter for transactional email delivery."""
+
+    def __init__(self, url: str, api_key: str = "", email_from: str = "") -> None:
+        self.url = url
+        self.api_key = api_key
+        self.email_from = email_from
+
+    def send_email(self, to_email: str, subject: str, body: str) -> DeliveryResult:
+        return _post_http_delivery(
+            self.url,
+            self.api_key,
+            {
+                "from": self.email_from,
+                "to": to_email,
+                "subject": subject,
+                "text": body,
+            },
+            channel="email",
+        )
+
+
+class SmtpEmailProvider:
+    """SMTP adapter (e.g., Gmail App Password, Brevo, Mailtrap) for real email delivery."""
+
+    def __init__(
+        self,
+        *,
+        host: str,
+        port: int = 587,
+        username: str = "",
+        password: str = "",
+        email_from: str = "",
+        use_tls: bool = True,
+        use_ssl: bool = False,
+    ) -> None:
+        self.host = host
+        self.port = port
+        self.username = username
+        self.password = password
+        self.email_from = email_from or username
+        self.use_tls = use_tls
+        self.use_ssl = use_ssl
+
+    def send_email(self, to_email: str, subject: str, body: str) -> DeliveryResult:
+        if not self.host:
+            return DeliveryResult(ok=False, error="SMTP_HOST is not configured")
+
+        msg = MimeEmailMessage()
+        msg["From"] = self.email_from
+        msg["To"] = to_email
+        msg["Subject"] = subject
+        msg.set_content(body)
+
+        try:
+            smtp_cls = smtplib.SMTP_SSL if self.use_ssl else smtplib.SMTP
+            with smtp_cls(self.host, self.port, timeout=15) as server:
+                server.ehlo()
+                if self.use_tls and not self.use_ssl:
+                    server.starttls()
+                    server.ehlo()
+                if self.username:
+                    server.login(self.username, self.password)
+                server.send_message(msg)
+            return DeliveryResult(
+                ok=True,
+                provider_message_id=f"smtp-{uuid.uuid4().hex[:12]}",
+            )
+        except (smtplib.SMTPException, OSError) as exc:
+            return DeliveryResult(ok=False, error=f"smtp error: {exc}"[:500])
 
 
 def get_sms_provider() -> SmsProvider:
-    provider = get_settings().SMS_PROVIDER.lower()
-    if provider == "console":
+    settings = get_settings()
+    provider = settings.SMS_PROVIDER.lower()
+    if settings.ENV == "development" or provider == "console":
         return ConsoleSmsProvider()
+    if provider == "http":
+        return HttpSmsProvider(url=settings.SMS_WEBHOOK_URL, api_key=settings.SMS_API_KEY)
     raise ValueError(f"Unsupported SMS_PROVIDER: {provider}")
 
 
+def get_whatsapp_provider() -> WhatsAppProvider:
+    settings = get_settings()
+    provider = settings.WHATSAPP_PROVIDER.lower()
+    if settings.ENV == "development" or provider == "console":
+        return ConsoleWhatsAppProvider()
+    if provider == "http":
+        return HttpWhatsAppProvider(
+            url=settings.WHATSAPP_WEBHOOK_URL, api_key=settings.WHATSAPP_API_KEY
+        )
+    raise ValueError(f"Unsupported WHATSAPP_PROVIDER: {provider}")
+
+
 def get_email_provider() -> EmailProvider:
-    provider = get_settings().EMAIL_PROVIDER.lower()
-    if provider == "console":
+    settings = get_settings()
+    provider = settings.EMAIL_PROVIDER.lower()
+    if provider == "smtp" and settings.SMTP_HOST:
+        sender = (
+            settings.SMTP_USERNAME
+            if settings.EMAIL_FROM == "alerts@resqtag.example" and settings.SMTP_USERNAME
+            else settings.EMAIL_FROM
+        )
+        return SmtpEmailProvider(
+            host=settings.SMTP_HOST,
+            port=settings.SMTP_PORT,
+            username=settings.SMTP_USERNAME,
+            password=settings.SMTP_PASSWORD,
+            email_from=sender,
+            use_tls=settings.SMTP_USE_TLS,
+            use_ssl=settings.SMTP_USE_SSL,
+        )
+    if settings.ENV == "development" or provider == "console":
         return ConsoleEmailProvider()
+    if provider == "http":
+        return HttpEmailProvider(
+            url=settings.EMAIL_WEBHOOK_URL,
+            api_key=settings.EMAIL_API_KEY,
+            email_from=settings.EMAIL_FROM,
+        )
     raise ValueError(f"Unsupported EMAIL_PROVIDER: {provider}")
+
+
+def format_scan_alert_message(
+    *,
+    display_first_name: str | None,
+    raw_alert_token: str,
+    shared_lat: float | None = None,
+    shared_lng: float | None = None,
+) -> tuple[str, str]:
+    """Build privacy-safe (subject, body) for scan alerts.
+
+    Strict privacy: NEVER include blood group, allergies, medications, or raw IP addresses—
+    only display name (or 'Emergency Tag Holder'), approximate location link if shared, and
+    the /a/{alert_token} URL.
+    """
+    settings = get_settings()
+    holder_name = (display_first_name or "").strip() or "Emergency Tag Holder"
+    alert_url = f"{settings.PUBLIC_BASE_URL}/a/{raw_alert_token}"
+
+    location_clause = ""
+    if shared_lat is not None and shared_lng is not None:
+        location_clause = f" Location: https://maps.google.com/?q={shared_lat:.4f},{shared_lng:.4f}"
+
+    subject = f"Emergency Alert: {holder_name}'s tag was scanned"
+    body = (
+        f"ALERT: {holder_name}'s emergency tag was scanned.{location_clause} "
+        f"Details & updates: {alert_url}"
+    )
+    return subject, body
+
+
+def send_scan_alert(
+    channel: str,
+    *,
+    recipient: str,
+    display_first_name: str | None,
+    raw_alert_token: str,
+    shared_lat: float | None = None,
+    shared_lng: float | None = None,
+) -> DeliveryResult:
+    """Send a privacy-safe emergency scan alert via sms, whatsapp, or email."""
+    subject, body = format_scan_alert_message(
+        display_first_name=display_first_name,
+        raw_alert_token=raw_alert_token,
+        shared_lat=shared_lat,
+        shared_lng=shared_lng,
+    )
+    normalized = channel.lower()
+    if normalized == "sms":
+        return get_sms_provider().send_sms(to_phone=recipient, body=body)
+    if normalized == "whatsapp":
+        return get_whatsapp_provider().send_whatsapp(to_phone=recipient, body=body)
+    if normalized == "email":
+        return get_email_provider().send_email(to_email=recipient, subject=subject, body=body)
+    return DeliveryResult(ok=False, error=f"Unsupported alert channel: {channel}")
 
 
 def send_magic_link_email(to_email: str, raw_token: str, otp_code: str) -> DeliveryResult:
