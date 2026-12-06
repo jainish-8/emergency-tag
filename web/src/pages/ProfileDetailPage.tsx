@@ -12,10 +12,10 @@ export function ProfileDetailPage() {
       <div>
         <Link
           to="/dashboard"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-white/[0.08] hover:text-white"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#16171a] px-3 text-xs font-medium text-[#a1a1aa] transition-colors duration-150 hover:border-white/[0.16] hover:text-[#ededef]"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Back to Control Center
+          <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
+          <span>Back to profile</span>
         </Link>
       </div>
       <ProfileControlCenter initialProfileId={isNew ? undefined : id} forceNew={isNew} />

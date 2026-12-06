@@ -130,124 +130,120 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0B0D10] text-zinc-100 selection:bg-red-600/30 selection:text-zinc-100">
-      <div className="mx-auto flex min-h-screen max-w-6xl flex-col justify-between px-4 py-6 sm:px-6 lg:px-8">
-        <header className="flex items-center justify-between py-2">
-          <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-600 text-white">
-              <ShieldAlert className="h-5 w-5" strokeWidth={1.75} />
+    <div className="min-h-screen bg-[#111214] text-[#ededef]">
+      <div className="mx-auto flex min-h-screen max-w-[1200px] flex-col justify-between px-4 py-6 sm:px-6">
+        <header className="flex h-12 items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#dc2626] text-white">
+              <ShieldAlert className="h-4 w-4" strokeWidth={1.5} />
             </span>
-            <span className="text-base font-medium tracking-tight text-zinc-100">
+            <span className="text-[15px] font-medium tracking-tight text-[#ededef]">
               Emergency QR Card
             </span>
           </div>
-          <div className="flex items-center gap-2 text-xs text-zinc-400">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
-            <span>Encrypted medical profiles</span>
-          </div>
+          <span className="text-xs text-[#71717a]">Owner portal</span>
         </header>
 
-        <main className="my-auto grid items-center gap-10 py-8 lg:grid-cols-12 lg:gap-12">
+        <main className="my-auto grid items-center gap-12 py-8 lg:grid-cols-12">
           <section className="space-y-8 lg:col-span-7">
             <div className="space-y-4">
-              <h1 className="max-w-xl text-3xl font-medium tracking-tight text-zinc-100 sm:text-4xl">
+              <h1 className="max-w-xl text-3xl font-medium tracking-tight text-[#ededef] sm:text-4xl sm:leading-[1.15]">
                 Medical details and family alerts in one scan
               </h1>
-              <p className="max-w-lg text-sm leading-6 text-zinc-400 sm:text-base">
-                Create tamper-resistant QR stickers for helmets, wallets, and phones. First
-                responders view only the fields you publish while verified family contacts receive
-                immediate scan alerts.
+              <p className="max-w-lg text-sm leading-6 text-[#a1a1aa]">
+                Create tamper-resistant QR stickers for helmets, wallets, and phones. Bystanders
+                view only the fields you publish while verified family contacts receive scan
+                alerts.
               </p>
             </div>
 
-            <div className="max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#12151B]">
-              <div className="flex items-center justify-between border-b border-white/10 bg-red-600/10 px-5 py-3">
-                <div className="flex items-center gap-2 text-xs font-medium text-red-400">
-                  <ShieldAlert className="h-4 w-4" strokeWidth={1.75} />
-                  <span>Responder scan preview</span>
+            {/* Product Moment: Responder Scan Preview */}
+            <div className="surface-card max-w-md overflow-hidden rounded-xl">
+              <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#dc2626]/12 px-5 py-3">
+                <div className="flex items-center gap-2 text-xs font-medium text-[#fca5a5]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#e5484d]" aria-hidden="true" />
+                  <span>Responder scan view</span>
                 </div>
-                <span className="font-mono text-xs text-zinc-400 tabular-nums">112 ready</span>
+                <span className="font-mono text-xs text-[#a1a1aa] tabular-nums">112 ready</span>
               </div>
 
-              <div className="space-y-5 p-5">
+              <div className="space-y-4 p-5">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="text-lg font-medium text-zinc-100">Rohan</p>
-                    <p className="mt-0.5 text-xs text-zinc-400">Age band 18–30 · Verified profile</p>
+                    <p className="text-lg font-medium text-[#ededef]">Rohan</p>
+                    <p className="mt-1 text-xs text-[#a1a1aa]">Age 18–30 · Verified profile</p>
                   </div>
-                  <div className="rounded-xl border border-red-500/30 bg-red-950/40 px-3 py-2 text-right">
-                    <p className="text-[11px] text-red-300">Blood group</p>
-                    <p className="font-mono text-xl font-semibold text-red-400 tabular-nums">
-                      O+
-                    </p>
+                  <div className="rounded-lg border border-[#e5484d]/35 bg-[#e5484d]/10 px-3 py-2 text-right">
+                    <p className="text-xs text-[#fca5a5]">Blood group</p>
+                    <p className="font-mono text-xl font-medium text-[#ededef] tabular-nums">O+</p>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                  <span className="rounded-lg border border-white/10 bg-[#0E1116] px-2.5 py-1 text-xs text-zinc-200">
+                  <span className="rounded-md border border-white/[0.08] bg-[#1c1d21] px-2.5 py-1 text-xs text-[#ededef]">
                     Diabetic
                   </span>
-                  <span className="rounded-lg border border-white/10 bg-[#0E1116] px-2.5 py-1 text-xs text-zinc-200">
+                  <span className="rounded-md border border-white/[0.08] bg-[#1c1d21] px-2.5 py-1 text-xs text-[#ededef]">
                     Penicillin allergy
                   </span>
-                  <span className="rounded-lg border border-white/10 bg-[#0E1116] px-2.5 py-1 text-xs text-zinc-400">
+                  <span className="rounded-md border border-white/[0.08] bg-[#111214] px-2.5 py-1 text-xs text-[#71717a]">
                     Helmet sticker v1
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 border-t border-white/10 pt-4 text-xs">
-                  <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-[#0E1116] px-3 py-2 text-zinc-200">
-                    <PhoneCall className="h-4 w-4 text-red-400" strokeWidth={1.75} />
+                <div className="grid grid-cols-2 gap-3 border-t border-white/[0.08] pt-4 text-xs">
+                  <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#1c1d21] px-3 py-2 text-[#ededef]">
+                    <PhoneCall className="h-4 w-4 text-[#e5484d]" strokeWidth={1.5} />
                     <span>Emergency 112</span>
                   </div>
-                  <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-[#0E1116] px-3 py-2 text-zinc-200">
-                    <Bell className="h-4 w-4 text-emerald-400" strokeWidth={1.75} />
+                  <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#1c1d21] px-3 py-2 text-[#ededef]">
+                    <Bell className="h-4 w-4 text-[#4cc38a]" strokeWidth={1.5} />
                     <span>Family alert sent</span>
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="grid max-w-lg gap-4 text-xs text-zinc-400 sm:grid-cols-3">
+            <div className="grid max-w-lg gap-4 text-xs text-[#a1a1aa] sm:grid-cols-3">
               <div className="flex items-center gap-2">
-                <Lock className="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.75} />
+                <Lock className="h-4 w-4 shrink-0 text-[#71717a]" strokeWidth={1.5} />
                 <span>Encrypted at rest</span>
               </div>
               <div className="flex items-center gap-2">
-                <QrCode className="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.75} />
+                <QrCode className="h-4 w-4 shrink-0 text-[#71717a]" strokeWidth={1.5} />
                 <span>Print-ready stickers</span>
               </div>
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.75} />
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-[#71717a]" strokeWidth={1.5} />
                 <span>Field-level privacy</span>
               </div>
             </div>
           </section>
 
           <section className="lg:col-span-5">
-            <div className="w-full rounded-2xl border border-white/10 bg-[#12151B] p-6 sm:p-8">
-              <div className="mb-6 space-y-1.5">
-                <h2 className="text-xl font-medium tracking-tight text-zinc-100">
-                  {step === "email" ? "Owner sign-in" : "Enter 6-digit code"}
+            <div className="surface-card w-full rounded-xl p-6 sm:p-8">
+              <div className="mb-6 space-y-1">
+                <h2 className="text-xl font-medium tracking-tight text-[#ededef]">
+                  {step === "email" ? "Sign in" : "Enter verification code"}
                 </h2>
-                <p className="text-sm text-zinc-400">
+                <p className="text-sm text-[#a1a1aa]">
                   {step === "email"
-                    ? "Sign in with an email magic link, 6-digit code, or Google"
-                    : `We sent a sign-in link and 6-digit code to ${email.trim()}`}
+                    ? "Use an email magic link, 6-digit code, or Google"
+                    : `Code sent to ${email.trim()}`}
                 </p>
               </div>
 
               {error && (
                 <div
                   role="alert"
-                  className="mb-5 rounded-lg border border-red-500/30 bg-red-950/40 px-3.5 py-2.5 text-sm text-red-300"
+                  className="mb-4 rounded-lg border border-[#e5484d]/35 bg-[#e5484d]/10 px-3 py-2.5 text-sm text-[#fca5a5]"
                 >
                   {error}
                 </div>
               )}
 
               {info && (
-                <div className="mb-5 rounded-lg border border-emerald-500/30 bg-emerald-950/40 px-3.5 py-2.5 text-sm text-emerald-300">
+                <div className="mb-4 rounded-lg border border-[#4cc38a]/35 bg-[#4cc38a]/10 px-3 py-2.5 text-sm text-[#86efac]">
                   {info}
                 </div>
               )}
@@ -257,7 +253,7 @@ export function LoginPage() {
                   <div>
                     <label
                       htmlFor="email"
-                      className="mb-1.5 block text-sm font-medium text-zinc-300"
+                      className="mb-1.5 block text-xs font-medium text-[#a1a1aa]"
                     >
                       Email address
                     </label>
@@ -270,37 +266,40 @@ export function LoginPage() {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="you@example.com"
-                      className="w-full rounded-lg border border-white/10 bg-[#0E1116] px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-red-500 focus:outline-none"
+                      className="input-field h-10 w-full rounded-lg px-3 text-sm"
                     />
                   </div>
 
-                  <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-5 text-zinc-400">
+                  <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-5 text-[#a1a1aa]">
                     <input
                       type="checkbox"
                       checked={acceptedTerms}
                       onChange={(e) => setAcceptedTerms(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 rounded border-white/20 bg-[#0E1116] accent-red-600"
+                      className="mt-0.5 h-4 w-4 rounded border-white/20 bg-[#111214] accent-[#dc2626]"
                     />
                     <span>
-                      I understand this card shares only the medical details I choose to publish and
-                      is not medical advice or a replacement for calling 112.
+                      I understand this card shares only the medical details I publish and does not
+                      replace calling 112.
                     </span>
                   </label>
 
                   <button
                     type="submit"
                     disabled={busy}
-                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/60 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#ededef] px-4 text-sm font-medium text-[#111214] transition-colors duration-150 hover:bg-white active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    <Mail className="h-4 w-4" strokeWidth={1.75} />
-                    <span>{busy ? "Sending sign-in code..." : "Send magic link & code"}</span>
+                    <Mail className="h-4 w-4" strokeWidth={1.5} />
+                    <span>{busy ? "Sending code..." : "Continue with email"}</span>
                   </button>
                 </form>
               ) : (
                 <form onSubmit={handleVerifyCode} className="space-y-4">
                   <div>
-                    <label htmlFor="otp" className="mb-1.5 block text-sm font-medium text-zinc-300">
-                      6-digit verification code
+                    <label
+                      htmlFor="otp"
+                      className="mb-1.5 block text-xs font-medium text-[#a1a1aa]"
+                    >
+                      6-digit code
                     </label>
                     <input
                       id="otp"
@@ -315,20 +314,19 @@ export function LoginPage() {
                       value={code}
                       onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                       placeholder="000000"
-                      className="w-full rounded-lg border border-white/10 bg-[#0E1116] px-3.5 py-3 text-center font-mono text-xl tracking-[0.35em] text-zinc-100 tabular-nums placeholder:text-zinc-600 focus:border-red-500 focus:outline-none"
+                      className="input-field w-full rounded-lg px-3 py-3 text-center font-mono text-xl tracking-[0.35em] tabular-nums"
                     />
-                    <p className="mt-2 text-xs text-zinc-500">
-                      You can either enter the 6-digit code above or click the magic link in your
-                      email. In local dev, codes are printed in the backend terminal.
+                    <p className="mt-2 text-xs text-[#71717a]">
+                      Enter the 6-digit code or open the link from your email.
                     </p>
                   </div>
 
                   <button
                     type="submit"
                     disabled={busy}
-                    className="w-full rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/60 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="h-10 w-full rounded-lg bg-[#ededef] px-4 text-sm font-medium text-[#111214] transition-colors duration-150 hover:bg-white active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {busy ? "Verifying code..." : "Verify & sign in"}
+                    {busy ? "Verifying..." : "Verify and sign in"}
                   </button>
 
                   <div className="flex items-center justify-between gap-3 pt-1 text-xs">
@@ -340,19 +338,19 @@ export function LoginPage() {
                         setError(null);
                         setInfo(null);
                       }}
-                      className="inline-flex items-center gap-1.5 text-zinc-400 transition-colors hover:text-zinc-200"
+                      className="inline-flex items-center gap-1.5 text-[#a1a1aa] transition-colors duration-150 hover:text-[#ededef]"
                     >
-                      <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      <span>Use a different email</span>
+                      <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
+                      <span>Different email</span>
                     </button>
 
                     <button
                       type="button"
                       disabled={resending}
                       onClick={handleResendCode}
-                      className="inline-flex items-center gap-1.5 text-zinc-300 transition-colors hover:text-white disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 text-[#a1a1aa] transition-colors duration-150 hover:text-[#ededef] disabled:opacity-50"
                     >
-                      <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
                       <span>{resending ? "Resending..." : "Resend code"}</span>
                     </button>
                   </div>
@@ -360,14 +358,14 @@ export function LoginPage() {
               )}
 
               <div className="my-5 flex items-center gap-3">
-                <div className="h-px flex-1 bg-white/10" />
-                <span className="text-xs text-zinc-500">or</span>
-                <div className="h-px flex-1 bg-white/10" />
+                <div className="h-px flex-1 bg-white/[0.08]" />
+                <span className="text-xs text-[#71717a]">or</span>
+                <div className="h-px flex-1 bg-white/[0.08]" />
               </div>
 
               <a
                 href={apiUrl("/api/auth/google/login")}
-                className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-white/10 bg-[#181C24] px-4 py-2.5 text-sm font-medium text-zinc-100 transition-colors hover:border-white/20 hover:bg-[#1F242E] focus:outline-none focus:ring-2 focus:ring-white/20"
+                className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-white/[0.1] bg-[#1c1d21] px-4 text-sm font-medium text-[#ededef] transition-colors duration-150 hover:border-white/[0.2] hover:bg-[#23252a]"
               >
                 <GoogleGlyph />
                 <span>Continue with Google</span>
@@ -376,9 +374,9 @@ export function LoginPage() {
           </section>
         </main>
 
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-4 text-xs text-zinc-500">
-          <span>Emergency QR Card · Owner Portal</span>
-          <span>Not a medical device or medical advice. In an emergency, call 112.</span>
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-4 text-xs text-[#71717a]">
+          <span>Emergency QR Card</span>
+          <span>Not medical advice. In an emergency, call 112.</span>
         </footer>
       </div>
     </div>

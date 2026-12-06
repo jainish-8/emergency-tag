@@ -1,6 +1,6 @@
-import { CheckCircle2, Plus, QrCode, ShieldCheck } from "lucide-react";
+import { ArrowRight, CheckCircle2, Plus, QrCode } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import {
   api,
@@ -20,8 +20,6 @@ import {
   LivePublicCardPreview,
   type ProfilePreviewDraft,
 } from "./LivePublicCardPreview";
-import { QrStickerGenerator } from "./QrStickerGenerator";
-import { TagsManagerCard } from "./TagsManagerCard";
 
 export type ProfileDraftState = ProfilePreviewDraft & {
   alertMode: "instant" | "owner_first";
@@ -87,7 +85,6 @@ export function ProfileControlCenter({
 
   const [contacts, setContacts] = useState<ContactResponse[]>([]);
   const [tags, setTags] = useState<TagResponse[]>([]);
-  const [selectedTagId, setSelectedTagId] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [loadingRelated, setLoadingRelated] = useState(false);
@@ -149,10 +146,6 @@ export function ProfileControlCenter({
       ]);
       setContacts(c);
       setTags(t);
-      setSelectedTagId((prev) => {
-        if (prev && t.some((item) => item.id === prev)) return prev;
-        return t.find((item) => item.status !== "revoked")?.id ?? t[0]?.id ?? null;
-      });
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Failed to load contacts and tags.");
     } finally {
@@ -201,7 +194,6 @@ export function ProfileControlCenter({
       ? prevFields.filter((k) => k !== fieldKey)
       : [...prevFields, fieldKey];
 
-    // Instant live preview update
     setDraft((prev) => ({ ...prev, publicFields: nextFields }));
 
     if (creatingNew || !selectedId) {
@@ -222,7 +214,6 @@ export function ProfileControlCenter({
       }));
       setVisibilityStatus("Visibility saved");
     } catch (err) {
-      // Revert optimistic toggle if backend save fails
       setDraft((prev) => ({ ...prev, publicFields: prevFields }));
       setError(err instanceof ApiError ? err.detail : "Could not update visibility.");
     } finally {
@@ -268,7 +259,7 @@ export function ProfileControlCenter({
         setCreatingNew(false);
         setDraft(profileToDraft(created));
         setDirty(false);
-        setNotice("Emergency profile created! Add emergency contacts and generate a QR sticker.");
+        setNotice("Profile created");
         if (forceNew) {
           navigate(`/profiles/${created.id}`, { replace: true });
         }
@@ -277,7 +268,7 @@ export function ProfileControlCenter({
         setProfiles((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
         setDraft(profileToDraft(updated));
         setDirty(false);
-        setNotice("Medical profile saved and marked current.");
+        setNotice("Profile saved");
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Could not save profile.");
@@ -295,9 +286,9 @@ export function ProfileControlCenter({
       const updated = await api.verifyProfile(selectedId);
       setProfiles((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
       setDraft((prev) => ({ ...prev, lastVerifiedAt: updated.last_verified_at }));
-      setNotice("Profile marked verified as of today.");
+      setNotice("Profile verified");
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Could not confirm profile.");
+      setError(err instanceof ApiError ? err.detail : "Could not verify profile.");
     } finally {
       setVerifying(false);
     }
@@ -313,10 +304,10 @@ export function ProfileControlCenter({
       setProfiles(remaining);
       if (remaining.length > 0) {
         selectProfile(remaining[0]);
-        setNotice("Profile deleted.");
+        setNotice("Profile deleted");
       } else {
         startCreateProfile();
-        setNotice("Profile deleted. Create a new profile whenever ready.");
+        setNotice("Profile deleted");
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Could not delete profile.");
@@ -325,15 +316,14 @@ export function ProfileControlCenter({
 
   if (loading) {
     return (
-      <div className="bento-card rounded-2xl p-10 text-center text-sm text-slate-400">
-        Loading Control Center...
+      <div className="surface-card rounded-xl p-10 text-center text-sm text-[#71717a]">
+        Loading profile...
       </div>
     );
   }
 
   const activeTags = tags.filter((t) => t.status === "active");
   const primaryActiveTag = activeTags[0] ?? tags[0] ?? null;
-  const studioTag = tags.find((t) => t.id === selectedTagId) ?? primaryActiveTag;
   const verifiedLabel = draft.lastVerifiedAt
     ? new Date(draft.lastVerifiedAt).toLocaleDateString("en-GB", {
         day: "2-digit",
@@ -343,38 +333,30 @@ export function ProfileControlCenter({
     : null;
 
   return (
-    <div className="space-y-5">
-      {/* Bento Header Bar */}
-      <div className="bento-card flex flex-wrap items-center justify-between gap-4 rounded-2xl p-4 sm:px-6">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-lg font-semibold tracking-tight text-white sm:text-xl">
-              {creatingNew
-                ? "Create Emergency Profile"
-                : draft.displayFirstName || "Emergency Profile"}
-            </h1>
-            {!creatingNew && verifiedLabel && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
-                <ShieldCheck className="h-3 w-3" />
-                Verified {verifiedLabel}
-              </span>
-            )}
-            {!creatingNew && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-slate-300 tabular-nums">
-                <QrCode className="h-3 w-3 text-slate-400" />
+    <div className="space-y-6">
+      {/* Quiet Page Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-medium tracking-tight text-[#ededef]">
+            {creatingNew
+              ? "New emergency profile"
+              : draft.displayFirstName || "Emergency profile"}
+          </h1>
+          {!creatingNew && verifiedLabel && (
+            <p className="mt-1 flex items-center gap-2 text-xs text-[#a1a1aa]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#4cc38a]" aria-hidden="true" />
+              <span>Verified {verifiedLabel}</span>
+              <span className="text-[#71717a]">·</span>
+              <span className="font-mono tabular-nums">
                 {activeTags.length} active tag{activeTags.length === 1 ? "" : "s"}
               </span>
-            )}
-          </div>
-          <p className="text-xs text-slate-400">
-            Configure emergency medical fields, control bystander visibility live, and manage alert
-            contacts.
-          </p>
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {profiles.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0B0F17]/70 p-1">
+          {profiles.length > 1 && (
+            <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#16171a] p-1">
               {profiles.map((p) => {
                 const isSelected = !creatingNew && p.id === selectedId;
                 return (
@@ -382,10 +364,10 @@ export function ProfileControlCenter({
                     key={p.id}
                     type="button"
                     onClick={() => selectProfile(p)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                    className={`h-7 rounded-md px-3 text-xs font-medium transition-colors duration-150 ${
                       isSelected
-                        ? "bg-white text-slate-950 shadow-sm"
-                        : "text-slate-400 hover:bg-white/[0.05] hover:text-white"
+                        ? "bg-[#23252a] text-[#ededef]"
+                        : "text-[#a1a1aa] hover:text-[#ededef]"
                     }`}
                   >
                     {p.display_first_name}
@@ -400,24 +382,20 @@ export function ProfileControlCenter({
               type="button"
               disabled={verifying}
               onClick={handleConfirmCurrent}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#16171a] px-3 text-xs font-medium text-[#ededef] transition-colors duration-150 hover:border-white/[0.16] hover:bg-[#1c1d21] disabled:opacity-50"
             >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              {verifying ? "Confirming..." : "Confirm Current"}
+              <CheckCircle2 className="h-4 w-4 text-[#4cc38a]" strokeWidth={1.5} />
+              <span>{verifying ? "Confirming..." : "Confirm current"}</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={startCreateProfile}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-              creatingNew
-                ? "border border-red-500/40 bg-red-600/20 text-red-200"
-                : "bg-red-600 text-white hover:bg-red-500"
-            }`}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#16171a] px-3 text-xs font-medium text-[#ededef] transition-colors duration-150 hover:border-white/[0.16] hover:bg-[#1c1d21]"
           >
-            <Plus className="h-3.5 w-3.5" />
-            New Profile
+            <Plus className="h-4 w-4 text-[#a1a1aa]" strokeWidth={1.5} />
+            <span>New profile</span>
           </button>
         </div>
       </div>
@@ -425,22 +403,21 @@ export function ProfileControlCenter({
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-red-500/35 bg-red-950/50 px-4 py-3 text-sm text-red-200"
+          className="rounded-lg border border-[#e5484d]/35 bg-[#e5484d]/10 px-4 py-3 text-sm text-[#fca5a5]"
         >
           {error}
         </div>
       )}
 
       {notice && (
-        <div className="rounded-xl border border-emerald-500/35 bg-emerald-950/45 px-4 py-3 text-sm text-emerald-200">
+        <div className="rounded-lg border border-[#4cc38a]/35 bg-[#4cc38a]/10 px-4 py-3 text-sm text-[#86efac]">
           {notice}
         </div>
       )}
 
-      {/* Main Bento Grid */}
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-        {/* Left Column: Medical Card + Contacts + Tags */}
-        <div className="space-y-5 lg:col-span-7">
+      {/* Main Split Workspace */}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        <div className="space-y-6 lg:col-span-7">
           <EmergencyProfileCard
             isNew={creatingNew}
             draft={draft}
@@ -456,8 +433,8 @@ export function ProfileControlCenter({
 
           {!creatingNew && selectedId ? (
             loadingRelated ? (
-              <div className="bento-card rounded-2xl p-6 text-center text-xs text-slate-400">
-                Loading emergency contacts &amp; QR tags...
+              <div className="surface-card rounded-xl p-6 text-center text-xs text-[#71717a]">
+                Loading contacts...
               </div>
             ) : (
               <>
@@ -468,42 +445,32 @@ export function ProfileControlCenter({
                   onError={setError}
                   onNotice={setNotice}
                 />
-                <TagsManagerCard
-                  profileId={selectedId}
-                  tags={tags}
-                  selectedTagId={studioTag?.id ?? null}
-                  onSelectTag={(tag) => setSelectedTagId(tag.id)}
-                  onTagsChange={setTags}
-                  onError={setError}
-                  onNotice={setNotice}
-                />
-                {studioTag && (
-                  <QrStickerGenerator
-                    tag={studioTag}
-                    holderName={
-                      draft.publicFields.includes("display_name")
-                        ? draft.displayFirstName
-                        : undefined
-                    }
-                    bloodGroup={
-                      draft.publicFields.includes("blood_group") &&
-                      draft.bloodGroup !== "unknown"
-                        ? draft.bloodGroup
-                        : undefined
-                    }
-                  />
-                )}
+
+                <Link
+                  to="/tags"
+                  className="surface-card flex items-center justify-between gap-4 rounded-xl px-5 py-4 transition-colors duration-150 hover:border-white/[0.16]"
+                >
+                  <div className="flex items-center gap-3">
+                    <QrCode className="h-4 w-4 text-[#71717a]" strokeWidth={1.5} />
+                    <div>
+                      <p className="text-sm font-medium text-[#ededef]">QR tags &amp; stickers</p>
+                      <p className="text-xs text-[#71717a]">
+                        <span className="font-mono tabular-nums">{activeTags.length}</span> active
+                        · Manage helmet stickers and wallet cards
+                      </p>
+                    </div>
+                  </div>
+                  <ArrowRight className="h-4 w-4 text-[#71717a]" strokeWidth={1.5} />
+                </Link>
               </>
             )
           ) : (
-            <div className="bento-card rounded-2xl border-dashed p-5 text-xs text-slate-400">
-              Save this emergency profile first to add up to 3 emergency contacts (SMS, WhatsApp,
-              Email) and generate printable QR stickers.
-            </div>
+            <p className="surface-card rounded-xl p-5 text-xs text-[#a1a1aa]">
+              Save this profile first to add emergency contacts and create QR stickers.
+            </p>
           )}
         </div>
 
-        {/* Right Column: Side-by-Side Live Public Card Preview */}
         <div className="lg:sticky lg:top-20 lg:col-span-5">
           <LivePublicCardPreview
             draft={draft}

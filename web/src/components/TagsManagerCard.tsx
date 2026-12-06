@@ -7,7 +7,6 @@ import {
   QrCode,
   RefreshCw,
   SlidersHorizontal,
-  Sparkles,
   XCircle,
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -69,16 +68,12 @@ export function TagsManagerCard({
       onTagsChange((prev) => [created, ...prev]);
       onSelectTag?.(created);
       setLabel("");
-      setNoticeSafe("QR tag created! Preview & export stickers in the Sticker Studio.");
+      onNotice("QR tag created");
     } catch (err) {
       onError(err instanceof ApiError ? err.detail : "Could not create QR tag.");
     } finally {
       setCreating(false);
     }
-  }
-
-  function setNoticeSafe(msg: string) {
-    onNotice(msg);
   }
 
   function openLimitsEditor(tag: TagResponse) {
@@ -108,7 +103,7 @@ export function TagsManagerCard({
         onSelectTag?.(updated);
       }
       setEditingLimitsId(null);
-      setNoticeSafe("Tag label & rate-limit settings updated.");
+      onNotice("Tag settings saved");
     } catch (err) {
       onError(err instanceof ApiError ? err.detail : "Could not update tag settings.");
     } finally {
@@ -136,13 +131,13 @@ export function TagsManagerCard({
         onSelectTag?.(updated);
       }
       if (action === "regenerate") {
-        setNoticeSafe("Tag regenerated — older printed QR stickers are now disabled.");
+        onNotice("Tag regenerated. Older printed stickers are now inactive");
       } else if (action === "pause") {
-        setNoticeSafe("Tag paused. Scans will show inactive until resumed.");
+        onNotice("Tag paused");
       } else if (action === "resume") {
-        setNoticeSafe("Tag resumed and active.");
+        onNotice("Tag resumed");
       } else if (action === "revoke") {
-        setNoticeSafe("Tag permanently revoked.");
+        onNotice("Tag revoked");
       }
     } catch (err) {
       onError(err instanceof ApiError ? err.detail : "Tag update failed.");
@@ -154,56 +149,42 @@ export function TagsManagerCard({
   const activeCount = tags.filter((t) => t.status === "active").length;
 
   return (
-    <section className="bento-card rounded-2xl p-5 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-slate-200">
-            <QrCode className="h-4 w-4 text-emerald-400" />
-          </span>
-          <div>
-            <h2 className="text-base font-semibold text-white">QR Tags &amp; Lifecycle</h2>
-            <p className="text-xs text-slate-400">
-              Create tags, tune cooldown/daily caps, and pause or revoke lost gear in one tap.
-            </p>
-          </div>
+    <section className="surface-card rounded-xl p-5 sm:p-6">
+      <div className="flex items-center justify-between gap-4 border-b border-white/[0.08] pb-4">
+        <div>
+          <h2 className="text-base font-medium text-[#ededef]">Tags</h2>
+          <p className="mt-0.5 text-xs text-[#a1a1aa]">
+            Create stickers, adjust cooldowns, and pause or revoke lost gear
+          </p>
         </div>
-        <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-300 tabular-nums">
-          {activeCount} Active
-        </span>
+        <span className="font-mono text-xs text-[#a1a1aa] tabular-nums">{activeCount} active</span>
       </div>
 
       {/* Create Tag Form */}
-      <form
-        onSubmit={handleCreateTag}
-        className="mb-4 space-y-3 rounded-xl border border-white/[0.07] bg-[#0B0F17]/60 p-3.5"
-      >
-        <div className="flex flex-wrap items-end gap-2.5">
-          <div className="min-w-[180px] flex-1">
-            <label className="mb-1 block text-[11px] font-medium text-slate-400">
-              Tag label
-            </label>
+      <form onSubmit={handleCreateTag} className="space-y-3 border-b border-white/[0.08] py-4">
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-[160px] flex-1">
+            <label className="mb-1.5 block text-xs text-[#a1a1aa]">Label</label>
             <input
               type="text"
               required
               value={label}
               onChange={(e) => setLabel(e.target.value)}
-              placeholder="Helmet Sticker / Wallet Card"
-              className="w-full rounded-lg border border-white/10 bg-[#090D15] px-3 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-red-500/60 focus:outline-none"
+              placeholder="Helmet sticker"
+              className="input-field h-9 w-full rounded-lg px-3 text-sm"
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-400">
-              Preset type
-            </label>
+            <label className="mb-1.5 block text-xs text-[#a1a1aa]">Type</label>
             <select
               value={tagType}
               onChange={(e) =>
                 setTagType(e.target.value as "helmet" | "phone" | "wallet" | "bag")
               }
-              className="rounded-lg border border-white/10 bg-[#090D15] px-2.5 py-1.5 text-xs text-white"
+              className="input-field h-9 rounded-lg px-2.5 text-xs"
             >
               {TAG_TYPES.map((t) => (
-                <option key={t.id} value={t.id} className="bg-[#0B0F17]">
+                <option key={t.id} value={t.id} className="bg-[#16171a]">
                   {t.label}
                 </option>
               ))}
@@ -212,26 +193,26 @@ export function TagsManagerCard({
           <button
             type="button"
             onClick={() => setShowCreateLimits((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-xs text-slate-300 hover:bg-white/[0.08]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#1c1d21] px-3 text-xs text-[#a1a1aa] transition-colors duration-150 hover:text-[#ededef]"
           >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            Limits
+            <SlidersHorizontal className="h-4 w-4" strokeWidth={1.5} />
+            <span>Limits</span>
           </button>
           <button
             type="submit"
             disabled={creating}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-red-500 disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#ededef] px-3.5 text-xs font-medium text-[#111214] transition-colors duration-150 hover:bg-white active:scale-[0.98] disabled:opacity-50"
           >
-            <Plus className="h-3.5 w-3.5" />
-            {creating ? "Creating..." : "Create Tag"}
+            <Plus className="h-4 w-4" strokeWidth={1.5} />
+            <span>{creating ? "Creating..." : "Create"}</span>
           </button>
         </div>
 
         {showCreateLimits && (
-          <div className="grid gap-3 border-t border-white/[0.06] pt-3 sm:grid-cols-2">
+          <div className="grid gap-3 pt-1 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-[11px] text-slate-400">
-                Alert cooldown (seconds, 30–86400)
+              <label className="mb-1 block text-xs text-[#a1a1aa]">
+                Cooldown (seconds, 30–86400)
               </label>
               <input
                 type="number"
@@ -239,12 +220,12 @@ export function TagsManagerCard({
                 max={86400}
                 value={newCooldown}
                 onChange={(e) => setNewCooldown(Number(e.target.value) || 600)}
-                className="w-full rounded-lg border border-white/10 bg-[#090D15] px-2.5 py-1.5 text-xs text-white tabular-nums"
+                className="input-field h-8 w-full rounded-lg px-2.5 font-mono text-xs tabular-nums"
               />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] text-slate-400">
-                Daily alert cap (1–100 alerts / 24h)
+              <label className="mb-1 block text-xs text-[#a1a1aa]">
+                Daily alert cap (1–100)
               </label>
               <input
                 type="number"
@@ -252,7 +233,7 @@ export function TagsManagerCard({
                 max={100}
                 value={newDailyCap}
                 onChange={(e) => setNewDailyCap(Number(e.target.value) || 10)}
-                className="w-full rounded-lg border border-white/10 bg-[#090D15] px-2.5 py-1.5 text-xs text-white tabular-nums"
+                className="input-field h-8 w-full rounded-lg px-2.5 font-mono text-xs tabular-nums"
               />
             </div>
           </div>
@@ -260,10 +241,10 @@ export function TagsManagerCard({
       </form>
 
       {/* Tag List */}
-      <div className="space-y-3">
+      <div className="divide-y divide-white/[0.06]">
         {tags.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-white/12 bg-[#0B0F17]/40 p-5 text-center text-xs text-slate-400">
-            No QR tags yet. Create a Helmet Sticker or Wallet Card above.
+          <p className="py-6 text-center text-xs text-[#71717a]">
+            No tags created yet. Create one above to generate printable stickers
           </p>
         ) : (
           tags.map((tag) => {
@@ -271,73 +252,62 @@ export function TagsManagerCard({
             const isSelected = selectedTagId === tag.id;
             const isEditing = editingLimitsId === tag.id;
             const isBusy = busyId === tag.id;
+            const dotColor =
+              tag.status === "active"
+                ? "bg-[#4cc38a]"
+                : tag.status === "paused"
+                  ? "bg-[#f59e0b]"
+                  : "bg-[#e5484d]";
 
             return (
               <div
                 key={tag.id}
-                className={`rounded-xl border p-4 transition ${
-                  isSelected
-                    ? "border-red-500/45 bg-[#12192A]"
-                    : "border-white/[0.08] bg-[#0B0F17]/75 hover:border-white/[0.15]"
+                className={`-mx-2 rounded-lg px-2 py-4 transition-colors duration-150 ${
+                  isSelected ? "bg-[#1c1d21]" : ""
                 }`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-white">{tag.label}</span>
-                      <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[11px] text-slate-300">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="text-sm font-medium text-[#ededef]">{tag.label}</span>
+                      <span className="font-mono text-xs text-[#71717a]">
                         {tag.tag_type} · v{tag.token_version}
                       </span>
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
-                          tag.status === "active"
-                            ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
-                            : tag.status === "paused"
-                              ? "border-amber-500/35 bg-amber-500/15 text-amber-300"
-                              : "border-red-500/35 bg-red-500/15 text-red-300"
-                        }`}
-                      >
-                        {tag.status}
+                      <span className="inline-flex items-center gap-1.5 text-xs text-[#a1a1aa]">
+                        <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />
+                        <span className="capitalize">{tag.status}</span>
                       </span>
                     </div>
 
-                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
-                      <span className="font-mono">
-                        Cooldown: {formatCooldown(tag.cooldown_seconds)}
-                      </span>
-                      <span>·</span>
-                      <span className="font-mono">Daily cap: {tag.daily_alert_cap}/day</span>
-                    </div>
-
-                    {tag.public_url && (
-                      <p className="mt-1 font-mono text-[11px] text-slate-500">{tag.public_url}</p>
-                    )}
+                    <p className="mt-1 font-mono text-xs text-[#71717a] tabular-nums">
+                      Cooldown {formatCooldown(tag.cooldown_seconds)} · Cap {tag.daily_alert_cap}
+                      /day
+                    </p>
                   </div>
 
-                  {/* Action Buttons */}
                   <div className="flex flex-wrap items-center gap-1.5">
                     {onSelectTag && (
                       <button
                         type="button"
                         onClick={() => onSelectTag(tag)}
-                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                        className={`inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors duration-150 ${
                           isSelected
-                            ? "border-red-500/40 bg-red-600/20 text-red-200"
-                            : "border-white/12 bg-white/[0.05] text-slate-200 hover:bg-white/[0.1]"
+                            ? "border-white/25 bg-[#23252a] font-medium text-[#ededef]"
+                            : "border-white/[0.08] text-[#a1a1aa] hover:border-white/[0.16] hover:text-[#ededef]"
                         }`}
                       >
-                        <Sparkles className="h-3 w-3" />
-                        {isSelected ? "In Studio" : "Sticker Studio"}
+                        <QrCode className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        <span>{isSelected ? "Selected" : "Sticker"}</span>
                       </button>
                     )}
 
                     <button
                       type="button"
                       onClick={() => openLimitsEditor(tag)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-white/[0.09]"
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-white/[0.08] px-2.5 text-xs text-[#a1a1aa] transition-colors duration-150 hover:border-white/[0.16] hover:text-[#ededef]"
                     >
-                      <SlidersHorizontal className="h-3 w-3" />
-                      Settings
+                      <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      <span>Limits</span>
                     </button>
 
                     {tokenPath && (
@@ -345,20 +315,20 @@ export function TagsManagerCard({
                         href={tokenPath}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-white/[0.09]"
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-white/[0.08] px-2.5 text-xs text-[#a1a1aa] transition-colors duration-150 hover:border-white/[0.16] hover:text-[#ededef]"
                       >
-                        <ExternalLink className="h-3 w-3" />
-                        Scan URL
+                        <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        <span>Open</span>
                       </a>
                     )}
 
                     {tag.status !== "revoked" && (
                       <a
                         href={apiUrl(`/api/tags/${tag.id}/sticker.pdf`)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/12 bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-white/[0.12]"
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-white/[0.08] px-2.5 text-xs text-[#a1a1aa] transition-colors duration-150 hover:border-white/[0.16] hover:text-[#ededef]"
                       >
-                        <Download className="h-3 w-3" />
-                        4-Up PDF
+                        <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        <span>PDF</span>
                       </a>
                     )}
 
@@ -367,10 +337,10 @@ export function TagsManagerCard({
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleTagAction(tag.id, "pause")}
-                        className="inline-flex items-center gap-1 rounded-lg border border-amber-500/35 bg-amber-500/12 px-2.5 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/22 disabled:opacity-50"
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-white/[0.08] px-2.5 text-xs text-[#fcd34d] transition-colors duration-150 hover:border-[#f59e0b]/40 disabled:opacity-50"
                       >
-                        <Pause className="h-3 w-3" />
-                        Pause
+                        <Pause className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        <span>Pause</span>
                       </button>
                     )}
 
@@ -379,10 +349,10 @@ export function TagsManagerCard({
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleTagAction(tag.id, "resume")}
-                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/22 disabled:opacity-50"
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-white/[0.08] px-2.5 text-xs text-[#86efac] transition-colors duration-150 hover:border-[#4cc38a]/40 disabled:opacity-50"
                       >
-                        <Play className="h-3 w-3" />
-                        Resume
+                        <Play className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        <span>Resume</span>
                       </button>
                     )}
 
@@ -390,10 +360,10 @@ export function TagsManagerCard({
                       type="button"
                       disabled={isBusy}
                       onClick={() => handleTagAction(tag.id, "regenerate")}
-                      className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-white/[0.09] disabled:opacity-50"
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-white/[0.08] px-2.5 text-xs text-[#a1a1aa] transition-colors duration-150 hover:border-white/[0.16] hover:text-[#ededef] disabled:opacity-50"
                     >
-                      <RefreshCw className="h-3 w-3" />
-                      Regenerate
+                      <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      <span>Regenerate</span>
                     </button>
 
                     {tag.status !== "revoked" && (
@@ -401,69 +371,64 @@ export function TagsManagerCard({
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleTagAction(tag.id, "revoke")}
-                        className="inline-flex items-center gap-1 rounded-lg border border-red-500/35 bg-red-500/12 px-2.5 py-1 text-[11px] font-semibold text-red-300 hover:bg-red-500/22 disabled:opacity-50"
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-white/[0.08] px-2.5 text-xs text-[#fca5a5] transition-colors duration-150 hover:border-[#e5484d]/40 disabled:opacity-50"
                       >
-                        <XCircle className="h-3 w-3" />
-                        Revoke
+                        <XCircle className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        <span>Revoke</span>
                       </button>
                     )}
                   </div>
                 </div>
 
-                {/* Inline Cooldown & Daily Cap Editor (PATCH /api/tags/{id}) */}
                 {isEditing && (
                   <form
                     onSubmit={(e) => handleSaveLimits(e, tag.id)}
-                    className="mt-3 grid gap-3 border-t border-white/[0.07] pt-3 sm:grid-cols-4"
+                    className="mt-3 grid gap-3 border-t border-white/[0.06] pt-3 sm:grid-cols-4"
                   >
                     <div className="sm:col-span-2">
-                      <label className="mb-1 block text-[11px] text-slate-400">Label</label>
+                      <label className="mb-1 block text-xs text-[#a1a1aa]">Label</label>
                       <input
                         type="text"
                         required
                         value={draftLabel}
                         onChange={(e) => setDraftLabel(e.target.value)}
-                        className="w-full rounded-lg border border-white/10 bg-[#090D15] px-2.5 py-1.5 text-xs text-white"
+                        className="input-field h-8 w-full rounded-lg px-2.5 text-xs"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] text-slate-400">
-                        Cooldown (sec)
-                      </label>
+                      <label className="mb-1 block text-xs text-[#a1a1aa]">Cooldown (sec)</label>
                       <input
                         type="number"
                         min={30}
                         max={86400}
                         value={draftCooldown}
                         onChange={(e) => setDraftCooldown(Number(e.target.value) || 600)}
-                        className="w-full rounded-lg border border-white/10 bg-[#090D15] px-2.5 py-1.5 text-xs text-white tabular-nums"
+                        className="input-field h-8 w-full rounded-lg px-2.5 font-mono text-xs tabular-nums"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] text-slate-400">
-                        Daily cap
-                      </label>
+                      <label className="mb-1 block text-xs text-[#a1a1aa]">Daily cap</label>
                       <input
                         type="number"
                         min={1}
                         max={100}
                         value={draftDailyCap}
                         onChange={(e) => setDraftDailyCap(Number(e.target.value) || 10)}
-                        className="w-full rounded-lg border border-white/10 bg-[#090D15] px-2.5 py-1.5 text-xs text-white tabular-nums"
+                        className="input-field h-8 w-full rounded-lg px-2.5 font-mono text-xs tabular-nums"
                       />
                     </div>
                     <div className="flex items-center gap-2 sm:col-span-4">
                       <button
                         type="submit"
                         disabled={isBusy}
-                        className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-slate-200 disabled:opacity-50"
+                        className="h-8 rounded-lg bg-[#ededef] px-3 text-xs font-medium text-[#111214] hover:bg-white disabled:opacity-50"
                       >
-                        Save Settings
+                        Save
                       </button>
                       <button
                         type="button"
                         onClick={() => setEditingLimitsId(null)}
-                        className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-slate-400 hover:text-white"
+                        className="h-8 rounded-lg px-2.5 text-xs text-[#a1a1aa] hover:text-[#ededef]"
                       >
                         Cancel
                       </button>

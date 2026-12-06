@@ -55,32 +55,31 @@ export function TagsPage() {
       setTags(tList);
       setSelectedTagId(tList.find((t) => t.status !== "revoked")?.id ?? tList[0]?.id ?? null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Could not load tags for profile.");
+      setError(err instanceof ApiError ? err.detail : "Could not load tags.");
     }
   }
 
   if (loading) {
     return (
-      <div className="bento-card rounded-2xl p-10 text-center text-sm text-slate-400">
-        Loading Tags &amp; Sticker Studio...
+      <div className="surface-card rounded-xl p-10 text-center text-sm text-[#71717a]">
+        Loading tags...
       </div>
     );
   }
 
   if (profiles.length === 0) {
     return (
-      <div className="bento-card rounded-2xl p-10 text-center">
-        <QrCode className="mx-auto mb-3 h-10 w-10 text-slate-500" />
-        <h1 className="text-lg font-semibold text-white">Create an emergency profile first</h1>
-        <p className="mx-auto mt-1 max-w-md text-xs text-slate-400">
-          QR stickers link directly to an emergency profile. Create your profile in the Control
-          Center first, then generate Helmet Stickers and Wallet Cards.
+      <div className="surface-card rounded-xl p-10 text-center">
+        <QrCode className="mx-auto mb-3 h-8 w-8 text-[#71717a]" strokeWidth={1.5} />
+        <h1 className="text-base font-medium text-[#ededef]">Create a profile first</h1>
+        <p className="mx-auto mt-1 max-w-md text-xs text-[#a1a1aa]">
+          Create an emergency profile before generating QR stickers.
         </p>
         <Link
           to="/dashboard"
-          className="mt-5 inline-flex items-center rounded-xl bg-red-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-red-500"
+          className="mt-5 inline-flex h-9 items-center rounded-lg bg-[#ededef] px-4 text-xs font-medium text-[#111214] hover:bg-white"
         >
-          Go to Control Center
+          Go to profile
         </Link>
       </div>
     );
@@ -95,29 +94,28 @@ export function TagsPage() {
       : undefined;
 
   return (
-    <div className="space-y-5">
-      <div className="bento-card flex flex-wrap items-center justify-between gap-4 rounded-2xl p-4 sm:px-6">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-lg font-semibold text-white sm:text-xl">
-            Tag Lifecycle &amp; QR Sticker Studio
+          <h1 className="text-2xl font-medium tracking-tight text-[#ededef]">
+            Tags &amp; stickers
           </h1>
-          <p className="text-xs text-slate-400">
-            Manage tag status and rate limits, and export 600 DPI Helmet Stickers &amp; CR80 Wallet
-            Cards in-browser.
+          <p className="mt-1 text-xs text-[#a1a1aa]">
+            Manage active QR tags and export print-ready Helmet Stickers or Wallet Cards
           </p>
         </div>
 
         {profiles.length > 1 && (
-          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0B0F17]/70 p-1">
+          <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#16171a] p-1">
             {profiles.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => handleSelectProfile(p.id)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                className={`h-7 rounded-md px-3 text-xs font-medium transition-colors duration-150 ${
                   p.id === activeProfile.id
-                    ? "bg-white text-slate-950"
-                    : "text-slate-400 hover:bg-white/[0.05] hover:text-white"
+                    ? "bg-[#23252a] text-[#ededef]"
+                    : "text-[#a1a1aa] hover:text-[#ededef]"
                 }`}
               >
                 {p.display_first_name}
@@ -130,19 +128,19 @@ export function TagsPage() {
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-red-500/35 bg-red-950/50 px-4 py-3 text-sm text-red-200"
+          className="rounded-lg border border-[#e5484d]/35 bg-[#e5484d]/10 px-4 py-3 text-sm text-[#fca5a5]"
         >
           {error}
         </div>
       )}
 
       {notice && (
-        <div className="rounded-xl border border-emerald-500/35 bg-emerald-950/45 px-4 py-3 text-sm text-emerald-200">
+        <div className="rounded-lg border border-[#4cc38a]/35 bg-[#4cc38a]/10 px-4 py-3 text-sm text-[#86efac]">
           {notice}
         </div>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         <div className="lg:col-span-6">
           <TagsManagerCard
             profileId={activeProfile.id}

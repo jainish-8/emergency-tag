@@ -1,18 +1,14 @@
-import { Eye, EyeOff } from "lucide-react";
-
-interface PublicVisibilityToggleProps {
-  label: string;
-  isPublic: boolean;
-  onToggle: () => void;
-  disabled?: boolean;
-}
-
 export function PublicVisibilityToggle({
   label,
   isPublic,
   onToggle,
   disabled = false,
-}: PublicVisibilityToggleProps) {
+}: {
+  label: string;
+  isPublic: boolean;
+  onToggle: () => void;
+  disabled?: boolean;
+}) {
   return (
     <button
       type="button"
@@ -21,18 +17,27 @@ export function PublicVisibilityToggle({
       aria-label={`Toggle public visibility for ${label}`}
       disabled={disabled}
       onClick={onToggle}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition focus:outline-none focus:ring-2 focus:ring-emerald-500/40 disabled:cursor-not-allowed disabled:opacity-50 ${
-        isPublic
-          ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-300 hover:bg-emerald-500/20"
-          : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/20 hover:text-slate-200"
-      }`}
+      className="group inline-flex items-center gap-2 rounded-md px-1.5 py-1 text-xs transition-colors duration-150 hover:bg-white/[0.04] focus:outline-none focus:ring-1 focus:ring-white/25 disabled:cursor-not-allowed disabled:opacity-50"
     >
-      {isPublic ? (
-        <Eye className="h-3 w-3 text-emerald-400" strokeWidth={2} />
-      ) : (
-        <EyeOff className="h-3 w-3 text-slate-500" strokeWidth={2} />
-      )}
-      <span>{isPublic ? "Public" : "Private"}</span>
+      <span className={isPublic ? "text-[#a1a1aa]" : "text-[#71717a]"}>
+        {isPublic ? "Public" : "Hidden"}
+      </span>
+      <span
+        aria-hidden="true"
+        className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full border transition-colors duration-150 ${
+          isPublic
+            ? "border-[#4cc38a]/50 bg-[#4cc38a]/25"
+            : "border-white/12 bg-[#111214]"
+        }`}
+      >
+        <span
+          className={`inline-block h-2.5 w-2.5 rounded-full transition-transform duration-150 ${
+            isPublic
+              ? "translate-x-3.5 bg-[#4cc38a]"
+              : "translate-x-0.5 bg-[#71717a]"
+          }`}
+        />
+      </span>
     </button>
   );
 }

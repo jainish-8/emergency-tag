@@ -5,9 +5,9 @@ import { useAuth } from "../context/AuthContext";
 
 function SessionLoadingScreen() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#0B0D10] px-4 text-zinc-400">
-      <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#12151B] px-4 py-3 text-sm">
-        <ShieldAlert className="h-4 w-4 text-red-500" strokeWidth={1.75} />
+    <div className="flex min-h-screen items-center justify-center bg-[#111214] px-4 text-[#a1a1aa]">
+      <div className="flex items-center gap-2.5 rounded-lg border border-white/[0.08] bg-[#16171a] px-4 py-2.5 text-sm">
+        <ShieldAlert className="h-4 w-4 text-[#dc2626]" strokeWidth={1.5} />
         <span>Verifying session</span>
       </div>
     </div>

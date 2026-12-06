@@ -1,15 +1,4 @@
-import {
-  CheckCircle2,
-  Clock,
-  Mail,
-  MessageCircle,
-  Phone,
-  Plus,
-  Send,
-  ShieldOff,
-  Trash2,
-  Users,
-} from "lucide-react";
+import { Plus, Send, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import {
@@ -26,12 +15,6 @@ interface ContactsManagerCardProps {
   onContactsChange: (updater: (prev: ContactResponse[]) => ContactResponse[]) => void;
   onError: (msg: string | null) => void;
   onNotice: (msg: string | null) => void;
-}
-
-function ChannelIcon({ channel }: { channel: AlertChannel }) {
-  if (channel === "sms") return <Phone className="h-3 w-3" />;
-  if (channel === "whatsapp") return <MessageCircle className="h-3 w-3" />;
-  return <Mail className="h-3 w-3" />;
 }
 
 export function ContactsManagerCard({
@@ -89,7 +72,7 @@ export function ContactsManagerCard({
     const trimmedPhone = phone.trim();
     const trimmedEmail = email.trim();
     if (!trimmedPhone && !trimmedEmail) {
-      onError("Provide at least a phone number or email address for the contact.");
+      onError("Provide a phone number or email address.");
       return;
     }
 
@@ -97,7 +80,7 @@ export function ContactsManagerCard({
       isChannelReachable(ch, trimmedPhone, trimmedEmail)
     );
     if (activeChannels.length === 0) {
-      onError("Select at least one reachable alert channel (SMS, WhatsApp, or Email).");
+      onError("Select at least one reachable alert channel.");
       return;
     }
 
@@ -120,9 +103,9 @@ export function ContactsManagerCard({
       setChannels(["sms"]);
       setPriority(Math.min(MAX_CONTACTS_PER_PROFILE, contacts.length + 2));
       setShowNumberOnPage(false);
-      onNotice("Emergency contact added and verification notice sent.");
+      onNotice("Contact added and verification notice sent");
     } catch (err) {
-      onError(err instanceof ApiError ? err.detail : "Could not add emergency contact.");
+      onError(err instanceof ApiError ? err.detail : "Could not add contact.");
     } finally {
       setSubmitting(false);
     }
@@ -136,7 +119,7 @@ export function ContactsManagerCard({
       : [...current, channel];
 
     if (next.length === 0) {
-      onError("Each emergency contact must keep at least one active alert channel.");
+      onError("Keep at least one active alert channel.");
       return;
     }
 
@@ -173,9 +156,9 @@ export function ContactsManagerCard({
     setBusyId(contactId);
     try {
       await api.resendContactVerification(contactId);
-      onNotice("Verification link re-sent to emergency contact.");
+      onNotice("Verification link sent");
     } catch (err) {
-      onError(err instanceof ApiError ? err.detail : "Could not resend verification notice.");
+      onError(err instanceof ApiError ? err.detail : "Could not resend verification.");
     } finally {
       setBusyId(null);
     }
@@ -195,76 +178,56 @@ export function ContactsManagerCard({
   }
 
   return (
-    <section className="bento-card rounded-2xl p-5 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-slate-200">
-            <Users className="h-4 w-4 text-sky-400" />
-          </span>
-          <div>
-            <h2 className="text-base font-semibold text-white">Emergency Contacts</h2>
-            <p className="text-xs text-slate-400">
-              Choose alert channels (SMS, WhatsApp, Email) and track opt-in status.
-            </p>
-          </div>
+    <section className="surface-card rounded-xl p-5 sm:p-6">
+      <div className="flex items-center justify-between gap-4 border-b border-white/[0.08] pb-4">
+        <div>
+          <h2 className="text-base font-medium text-[#ededef]">Emergency contacts</h2>
+          <p className="mt-0.5 text-xs text-[#a1a1aa]">
+            Select alert channels and choose whether numbers appear on the public card
+          </p>
         </div>
 
-        <span
-          className={`rounded-full border px-2.5 py-1 font-mono text-xs font-semibold tabular-nums ${
-            atCap
-              ? "border-amber-500/35 bg-amber-500/12 text-amber-300"
-              : "border-white/12 bg-white/[0.05] text-slate-200"
-          }`}
-        >
-          {contacts.length}/{MAX_CONTACTS_PER_PROFILE} Cap
+        <span className="font-mono text-xs text-[#a1a1aa] tabular-nums">
+          {contacts.length}/{MAX_CONTACTS_PER_PROFILE}
         </span>
       </div>
 
-      {/* Contact List */}
-      <div className="space-y-3">
+      <div className="divide-y divide-white/[0.06]">
         {contacts.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-white/12 bg-[#0B0F17]/50 p-6 text-center text-xs text-slate-400">
-            No emergency contacts configured yet. Add up to {MAX_CONTACTS_PER_PROFILE} family
-            members or trusted contacts below.
-          </div>
+          <p className="py-6 text-center text-xs text-[#71717a]">
+            No emergency contacts added yet
+          </p>
         ) : (
           contacts.map((contact) => {
             const isBusy = busyId === contact.id;
             const activeChannels = (contact.alert_channels ?? []) as AlertChannel[];
+            const statusDotColor = contact.opted_out
+              ? "bg-[#e5484d]"
+              : contact.verified_at
+                ? "bg-[#4cc38a]"
+                : "bg-[#f59e0b]";
+            const statusLabel = contact.opted_out
+              ? "Opted out"
+              : contact.verified_at
+                ? "Verified"
+                : "Pending";
 
             return (
-              <div
-                key={contact.id}
-                className="rounded-xl border border-white/[0.08] bg-[#0B0F17]/75 p-4 transition hover:border-white/[0.14]"
-              >
+              <div key={contact.id} className="space-y-3 py-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-md border border-white/10 bg-white/[0.05] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-300 tabular-nums">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="font-mono text-xs text-[#71717a] tabular-nums">
                         #{contact.priority}
                       </span>
-                      <span className="text-sm font-semibold text-white">{contact.name}</span>
-                      <span className="text-xs text-slate-400">({contact.relation})</span>
-
-                      {contact.opted_out ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-red-500/35 bg-red-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-red-300">
-                          <ShieldOff className="h-3 w-3" />
-                          Opted Out
-                        </span>
-                      ) : contact.verified_at ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
-                          <CheckCircle2 className="h-3 w-3" />
-                          Verified
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
-                          <Clock className="h-3 w-3" />
-                          Pending Verification
-                        </span>
-                      )}
+                      <span className="text-sm font-medium text-[#ededef]">{contact.name}</span>
+                      <span className="text-xs text-[#a1a1aa]">{contact.relation}</span>
+                      <span className="inline-flex items-center gap-1.5 text-xs text-[#a1a1aa]">
+                        <span className={`h-1.5 w-1.5 rounded-full ${statusDotColor}`} />
+                        <span>{statusLabel}</span>
+                      </span>
                     </div>
-
-                    <p className="text-xs text-slate-400">
+                    <p className="mt-1 font-mono text-xs text-[#71717a]">
                       {contact.phone || "No phone"} · {contact.email || "No email"}
                     </p>
                   </div>
@@ -275,13 +238,13 @@ export function ContactsManagerCard({
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleToggleShowNumber(contact)}
-                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                        className={`h-7 rounded-md border px-2.5 text-xs transition-colors duration-150 ${
                           contact.show_number_on_page
-                            ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-300"
-                            : "border-white/10 bg-white/[0.03] text-slate-400 hover:text-slate-200"
+                            ? "border-white/25 bg-[#23252a] text-[#ededef]"
+                            : "border-white/[0.08] bg-transparent text-[#71717a] hover:text-[#ededef]"
                         }`}
                       >
-                        {contact.show_number_on_page ? "Number Public" : "Number Hidden"}
+                        {contact.show_number_on_page ? "Number public" : "Number hidden"}
                       </button>
                     )}
 
@@ -290,10 +253,10 @@ export function ContactsManagerCard({
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleResendVerify(contact.id)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-white/[0.09] disabled:opacity-50"
+                        className="inline-flex h-7 items-center gap-1.5 rounded-md border border-white/[0.08] px-2.5 text-xs text-[#a1a1aa] transition-colors duration-150 hover:border-white/[0.16] hover:text-[#ededef] disabled:opacity-50"
                       >
-                        <Send className="h-3 w-3" />
-                        Resend
+                        <Send className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        <span>Resend</span>
                       </button>
                     )}
 
@@ -301,17 +264,16 @@ export function ContactsManagerCard({
                       type="button"
                       disabled={isBusy}
                       onClick={() => handleDelete(contact.id)}
-                      className="rounded-lg border border-red-500/25 bg-red-500/10 p-1.5 text-red-300 transition hover:bg-red-500/20 disabled:opacity-50"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/[0.08] text-[#71717a] transition-colors duration-150 hover:border-[#e5484d]/40 hover:text-[#fca5a5] disabled:opacity-50"
                       aria-label={`Remove ${contact.name}`}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                     </button>
                   </div>
                 </div>
 
-                {/* Alert Channel Picker */}
-                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3">
-                  <span className="text-[11px] font-medium text-slate-400">Alert channels:</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-[#71717a]">Channels:</span>
                   {ALERT_CHANNEL_OPTIONS.map((ch) => {
                     const reachable = isChannelReachable(ch.id, contact.phone, contact.email);
                     const enabled = activeChannels.includes(ch.id) && reachable;
@@ -320,20 +282,15 @@ export function ContactsManagerCard({
                         key={ch.id}
                         type="button"
                         disabled={!reachable || isBusy || contact.opted_out}
-                        title={
-                          !reachable
-                            ? `Add ${ch.requires} to enable ${ch.label}`
-                            : `Toggle ${ch.label} alerts`
-                        }
+                        title={!reachable ? `Add ${ch.requires} to enable ${ch.label}` : undefined}
                         onClick={() => handleToggleExistingChannel(contact, ch.id)}
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-35 ${
+                        className={`h-7 rounded-md border px-2.5 text-xs transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-35 ${
                           enabled
-                            ? "border-sky-500/40 bg-sky-500/15 text-sky-200"
-                            : "border-white/10 bg-white/[0.02] text-slate-400 hover:border-white/20 hover:text-slate-200"
+                            ? "border-white/25 bg-[#23252a] font-medium text-[#ededef]"
+                            : "border-white/[0.08] bg-transparent text-[#71717a] hover:border-white/[0.16] hover:text-[#ededef]"
                         }`}
                       >
-                        <ChannelIcon channel={ch.id} />
-                        <span>{ch.label}</span>
+                        {ch.label}
                       </button>
                     );
                   })}
@@ -344,24 +301,20 @@ export function ContactsManagerCard({
         )}
       </div>
 
-      {/* Add Contact Form or Cap Banner */}
       {atCap ? (
-        <div className="mt-4 rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
-          Contact cap reached ({MAX_CONTACTS_PER_PROFILE}/{MAX_CONTACTS_PER_PROFILE}). Remove an
-          existing contact above to add a new one.
-        </div>
+        <p className="mt-4 border-t border-white/[0.08] pt-4 text-xs text-[#71717a]">
+          Contact limit reached ({MAX_CONTACTS_PER_PROFILE}/{MAX_CONTACTS_PER_PROFILE}). Remove a
+          contact to add another.
+        </p>
       ) : (
         <form
           onSubmit={handleAddContact}
-          className="mt-4 space-y-3 rounded-xl border border-white/[0.08] bg-[#0B0F17]/60 p-4"
+          className="mt-4 space-y-3 border-t border-white/[0.08] pt-4"
         >
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-300">
-              Add Emergency Contact
-            </h3>
-            <span className="text-[11px] text-slate-500">
-              {MAX_CONTACTS_PER_PROFILE - contacts.length} slot
-              {MAX_CONTACTS_PER_PROFILE - contacts.length === 1 ? "" : "s"} left
+            <h3 className="text-sm font-medium text-[#ededef]">Add contact</h3>
+            <span className="font-mono text-xs text-[#71717a] tabular-nums">
+              {MAX_CONTACTS_PER_PROFILE - contacts.length} remaining
             </span>
           </div>
 
@@ -371,36 +324,36 @@ export function ContactsManagerCard({
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Name (e.g., Mom)"
-              className="rounded-lg border border-white/10 bg-[#090D15] px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-red-500/60 focus:outline-none"
+              placeholder="Name"
+              className="input-field h-9 rounded-lg px-3 text-sm"
             />
             <input
               type="text"
               required
               value={relation}
               onChange={(e) => setRelation(e.target.value)}
-              placeholder="Relation (e.g., Mother)"
-              className="rounded-lg border border-white/10 bg-[#090D15] px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-red-500/60 focus:outline-none"
+              placeholder="Relation (e.g. Mother)"
+              className="input-field h-9 rounded-lg px-3 text-sm"
             />
             <input
               type="tel"
               value={phone}
               onChange={(e) => handleNewPhoneOrEmailChange(e.target.value, email)}
-              placeholder="Phone (e.g., 9876543210 or +91...)"
-              className="rounded-lg border border-white/10 bg-[#090D15] px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-red-500/60 focus:outline-none"
+              placeholder="Phone (+91...)"
+              className="input-field h-9 rounded-lg px-3 text-sm"
             />
             <input
               type="email"
               value={email}
               onChange={(e) => handleNewPhoneOrEmailChange(phone, e.target.value)}
-              placeholder="Email (optional if phone set)"
-              className="rounded-lg border border-white/10 bg-[#090D15] px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-red-500/60 focus:outline-none"
+              placeholder="Email"
+              className="input-field h-9 rounded-lg px-3 text-sm"
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-medium text-slate-400">Channels:</span>
+              <span className="text-xs text-[#71717a]">Channels:</span>
               {ALERT_CHANNEL_OPTIONS.map((ch) => {
                 const reachable = isChannelReachable(ch.id, phone, email);
                 const selected = channels.includes(ch.id) && reachable;
@@ -410,14 +363,13 @@ export function ContactsManagerCard({
                     type="button"
                     disabled={!reachable}
                     onClick={() => toggleNewChannel(ch.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-35 ${
+                    className={`h-7 rounded-md border px-2.5 text-xs transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-35 ${
                       selected
-                        ? "border-sky-500/40 bg-sky-500/15 text-sky-200"
-                        : "border-white/10 bg-white/[0.02] text-slate-400 hover:border-white/20"
+                        ? "border-white/25 bg-[#23252a] font-medium text-[#ededef]"
+                        : "border-white/[0.08] bg-transparent text-[#71717a] hover:border-white/[0.16]"
                     }`}
                   >
-                    <ChannelIcon channel={ch.id} />
-                    <span>{ch.label}</span>
+                    {ch.label}
                   </button>
                 );
               })}
@@ -426,32 +378,38 @@ export function ContactsManagerCard({
             <select
               value={priority}
               onChange={(e) => setPriority(Number(e.target.value))}
-              className="rounded-lg border border-white/10 bg-[#090D15] px-2.5 py-1.5 text-xs text-slate-200"
+              className="input-field h-8 rounded-lg px-2.5 text-xs"
             >
-              <option value={1}>Priority 1 (Primary)</option>
-              <option value={2}>Priority 2</option>
-              <option value={3}>Priority 3</option>
+              <option value={1} className="bg-[#16171a]">
+                Priority 1
+              </option>
+              <option value={2} className="bg-[#16171a]">
+                Priority 2
+              </option>
+              <option value={3} className="bg-[#16171a]">
+                Priority 3
+              </option>
             </select>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-[#a1a1aa]">
               <input
                 type="checkbox"
                 checked={showNumberOnPage}
                 onChange={(e) => setShowNumberOnPage(e.target.checked)}
-                className="rounded border-white/20 bg-[#090D15] accent-red-600"
+                className="rounded border-white/20 bg-[#111214] accent-[#dc2626]"
               />
-              Show phone number on public bystander card
+              Show number on public card
             </label>
 
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-slate-200 disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#ededef] px-4 text-xs font-medium text-[#111214] transition-colors duration-150 hover:bg-white active:scale-[0.98] disabled:opacity-50"
             >
-              <Plus className="h-3.5 w-3.5" />
-              {submitting ? "Adding..." : "Add Contact"}
+              <Plus className="h-4 w-4" strokeWidth={1.5} />
+              <span>{submitting ? "Adding..." : "Add contact"}</span>
             </button>
           </div>
         </form>

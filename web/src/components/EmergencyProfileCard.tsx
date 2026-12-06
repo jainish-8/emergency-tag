@@ -1,14 +1,4 @@
-import {
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Lock,
-  Plus,
-  Save,
-  ShieldCheck,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Plus, X } from "lucide-react";
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 
 import {
@@ -80,16 +70,12 @@ function TagChipInput({
   }
 
   const presetIds = new Set(presets?.map((p) => p.id) ?? []);
-  const customOrActiveValues = presets
-    ? values.filter((v) => !presetIds.has(v))
-    : values;
+  const customValues = presets ? values.filter((v) => !presetIds.has(v)) : values;
 
   return (
-    <div className="rounded-xl border border-white/[0.07] bg-[#0B0F17]/65 p-4">
-      <div className="mb-2.5 flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wide text-slate-300">
-          {label}
-        </span>
+    <div className="py-4">
+      <div className="mb-3 flex items-center justify-between gap-4">
+        <span className="text-sm font-medium text-[#ededef]">{label}</span>
         <PublicVisibilityToggle
           label={label}
           isPublic={isPublic}
@@ -99,7 +85,7 @@ function TagChipInput({
       </div>
 
       {presets && (
-        <div className="mb-2.5 flex flex-wrap gap-1.5">
+        <div className="mb-3 flex flex-wrap gap-1.5">
           {presets.map((opt) => {
             const active = values.includes(opt.id);
             return (
@@ -107,13 +93,13 @@ function TagChipInput({
                 key={opt.id}
                 type="button"
                 onClick={() => togglePreset(opt.id)}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                className={`inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors duration-150 ${
                   active
-                    ? "border-red-500/40 bg-red-500/15 text-red-200"
-                    : "border-white/[0.08] bg-white/[0.03] text-slate-400 hover:border-white/20 hover:text-slate-200"
+                    ? "border-white/25 bg-[#23252a] font-medium text-[#ededef]"
+                    : "border-white/[0.08] bg-transparent text-[#a1a1aa] hover:border-white/[0.16] hover:text-[#ededef]"
                 }`}
               >
-                {active && <Check className="h-3 w-3 text-red-400" />}
+                {active && <Check className="h-3.5 w-3.5 text-[#4cc38a]" strokeWidth={1.75} />}
                 <span>{opt.label}</span>
               </button>
             );
@@ -121,21 +107,21 @@ function TagChipInput({
         </div>
       )}
 
-      {customOrActiveValues.length > 0 && (
-        <div className="mb-2.5 flex flex-wrap gap-1.5">
-          {customOrActiveValues.map((val) => (
+      {customValues.length > 0 && (
+        <div className="mb-3 flex flex-wrap gap-1.5">
+          {customValues.map((val) => (
             <span
               key={val}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-xs font-medium text-sky-200"
+              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-white/20 bg-[#23252a] px-2.5 text-xs font-medium text-[#ededef]"
             >
               <span>{presets ? resolveOptionLabel(val, presets) : val}</span>
               <button
                 type="button"
                 onClick={() => onChange(values.filter((v) => v !== val))}
-                className="text-sky-300/70 transition hover:text-white"
+                className="text-[#71717a] transition-colors duration-150 hover:text-[#ededef]"
                 aria-label={`Remove ${val}`}
               >
-                <X className="h-3 w-3" />
+                <X className="h-3.5 w-3.5" strokeWidth={1.5} />
               </button>
             </span>
           ))}
@@ -149,16 +135,16 @@ function TagChipInput({
           onChange={(e) => setInputValue(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
-          className="w-full rounded-lg border border-white/10 bg-[#090D15] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-red-500/60 focus:outline-none"
+          className="input-field h-9 w-full rounded-lg px-3 text-sm"
         />
         <button
           type="button"
           onClick={() => addItems(inputValue)}
           disabled={!inputValue.trim()}
-          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-white/[0.1] disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#1c1d21] px-3 text-xs font-medium text-[#ededef] transition-colors duration-150 hover:bg-[#23252a] disabled:cursor-not-allowed disabled:opacity-40"
         >
-          <Plus className="h-3.5 w-3.5" />
-          Add
+          <Plus className="h-4 w-4 text-[#a1a1aa]" strokeWidth={1.5} />
+          <span>Add</span>
         </button>
       </div>
     </div>
@@ -168,7 +154,11 @@ function TagChipInput({
 interface EmergencyProfileCardProps {
   isNew: boolean;
   draft: ProfilePreviewDraft & { alertMode: "instant" | "owner_first" };
-  onChangeDraft: (updater: (prev: ProfilePreviewDraft & { alertMode: "instant" | "owner_first" }) => ProfilePreviewDraft & { alertMode: "instant" | "owner_first" }) => void;
+  onChangeDraft: (
+    updater: (
+      prev: ProfilePreviewDraft & { alertMode: "instant" | "owner_first" }
+    ) => ProfilePreviewDraft & { alertMode: "instant" | "owner_first" }
+  ) => void;
   onTogglePublicField: (fieldKey: string) => void;
   onSubmit: (e: FormEvent) => void;
   onDeleteProfile?: () => void;
@@ -205,55 +195,38 @@ export function EmergencyProfileCard({
   }
 
   return (
-    <form onSubmit={onSubmit} className="bento-card rounded-2xl p-5 sm:p-6">
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+    <form onSubmit={onSubmit} className="surface-card rounded-xl p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold text-white">Emergency Medical Profile</h2>
-            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
-              <Lock className="h-3 w-3" />
-              AES-128 Encrypted
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-slate-400">
-            Edit medical details and toggle what bystanders can read on scan.
+          <h2 className="text-base font-medium text-[#ededef]">Medical profile</h2>
+          <p className="mt-0.5 text-xs text-[#a1a1aa]">
+            Encrypted at rest. Toggle which fields appear when a tag is scanned
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          {visibilityStatus && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300">
-              <ShieldCheck className="h-3 w-3" />
-              {visibilityStatus}
-            </span>
-          )}
+        <div className="flex items-center gap-3 text-xs">
+          {visibilityStatus && <span className="text-[#4cc38a]">{visibilityStatus}</span>}
           {!isNew && (
-            <span
-              className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${
-                dirty
-                  ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
-                  : "border-white/10 bg-white/[0.04] text-slate-400"
-              }`}
-            >
-              {dirty ? "Unsaved edits" : "Synced"}
+            <span className={dirty ? "text-[#f59e0b]" : "text-[#71717a]"}>
+              {dirty ? "Unsaved changes" : "Saved"}
             </span>
           )}
         </div>
       </div>
 
-      <div className="space-y-3.5">
-        {/* Display Name + Blood Group */}
-        <div className="grid gap-3.5 sm:grid-cols-2">
-          <div className="rounded-xl border border-white/[0.07] bg-[#0B0F17]/65 p-4">
+      <div className="divide-y divide-white/[0.06]">
+        {/* Display Name & Blood Group */}
+        <div className="grid gap-5 py-4 sm:grid-cols-2">
+          <div>
             <div className="mb-2 flex items-center justify-between gap-2">
               <label
                 htmlFor="profile-display-name"
-                className="text-xs font-semibold uppercase tracking-wide text-slate-300"
+                className="text-sm font-medium text-[#ededef]"
               >
-                Display Name
+                Display name
               </label>
               <PublicVisibilityToggle
-                label="Display Name"
+                label="Display name"
                 isPublic={isPublic("display_name")}
                 onToggle={() => onTogglePublicField("display_name")}
                 disabled={togglingField === "display_name"}
@@ -269,20 +242,20 @@ export function EmergencyProfileCard({
                 onChangeDraft((prev) => ({ ...prev, displayFirstName: e.target.value }))
               }
               placeholder="Rohan"
-              className="w-full rounded-lg border border-white/10 bg-[#090D15] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-red-500/60 focus:outline-none"
+              className="input-field h-9 w-full rounded-lg px-3 text-sm"
             />
           </div>
 
-          <div className="rounded-xl border border-white/[0.07] bg-[#0B0F17]/65 p-4">
+          <div>
             <div className="mb-2 flex items-center justify-between gap-2">
               <label
                 htmlFor="profile-blood-group"
-                className="text-xs font-semibold uppercase tracking-wide text-slate-300"
+                className="text-sm font-medium text-[#ededef]"
               >
-                Blood Group
+                Blood group
               </label>
               <PublicVisibilityToggle
-                label="Blood Group"
+                label="Blood group"
                 isPublic={isPublic("blood_group")}
                 onToggle={() => onTogglePublicField("blood_group")}
                 disabled={togglingField === "blood_group"}
@@ -294,11 +267,11 @@ export function EmergencyProfileCard({
               onChange={(e) =>
                 onChangeDraft((prev) => ({ ...prev, bloodGroup: e.target.value }))
               }
-              className="w-full rounded-lg border border-white/10 bg-[#090D15] px-3 py-2 text-sm font-medium text-white focus:border-red-500/60 focus:outline-none"
+              className="input-field h-9 w-full rounded-lg px-3 text-sm"
             >
               {BLOOD_GROUPS.map((bg) => (
-                <option key={bg} value={bg} className="bg-[#0B0F17] text-white">
-                  {bg === "unknown" ? "Unknown / Not set" : bg}
+                <option key={bg} value={bg} className="bg-[#16171a] text-[#ededef]">
+                  {bg === "unknown" ? "Not set" : bg}
                 </option>
               ))}
             </select>
@@ -308,7 +281,7 @@ export function EmergencyProfileCard({
         {/* Allergies */}
         <TagChipInput
           label="Allergies"
-          placeholder="Add custom allergy (e.g., Ibuprofen) and press Enter"
+          placeholder="Add allergy (e.g. Ibuprofen)"
           values={draft.allergies}
           onChange={(allergies) => onChangeDraft((prev) => ({ ...prev, allergies }))}
           presets={ALLERGY_OPTIONS}
@@ -320,7 +293,7 @@ export function EmergencyProfileCard({
         {/* Medications */}
         <TagChipInput
           label="Medications"
-          placeholder="Add medication (e.g., Metformin 500mg, Aspirin) and press Enter"
+          placeholder="Add medication (e.g. Metformin 500mg)"
           values={draft.medicines}
           onChange={(medicines) => onChangeDraft((prev) => ({ ...prev, medicines }))}
           isPublic={isPublic("medicines")}
@@ -330,8 +303,8 @@ export function EmergencyProfileCard({
 
         {/* Chronic Conditions */}
         <TagChipInput
-          label="Chronic Conditions"
-          placeholder="Add condition (e.g., Arrhythmia) and press Enter"
+          label="Chronic conditions"
+          placeholder="Add condition (e.g. Arrhythmia)"
           values={draft.conditions}
           onChange={(conditions) => onChangeDraft((prev) => ({ ...prev, conditions }))}
           presets={CONDITION_OPTIONS}
@@ -341,20 +314,20 @@ export function EmergencyProfileCard({
         />
 
         {/* Emergency Notes */}
-        <div className="rounded-xl border border-white/[0.07] bg-[#0B0F17]/65 p-4">
+        <div className="py-4">
           <div className="mb-2 flex items-center justify-between gap-2">
             <label
               htmlFor="profile-emergency-notes"
-              className="text-xs font-semibold uppercase tracking-wide text-slate-300"
+              className="text-sm font-medium text-[#ededef]"
             >
-              Emergency Notes
+              Emergency notes
             </label>
-            <div className="flex items-center gap-2.5">
-              <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+            <div className="flex items-center gap-3">
+              <span className="font-mono text-xs text-[#71717a] tabular-nums">
                 {draft.notes.length}/300
               </span>
               <PublicVisibilityToggle
-                label="Emergency Notes"
+                label="Emergency notes"
                 isPublic={isPublic("notes")}
                 onToggle={() => onTogglePublicField("notes")}
                 disabled={togglingField === "notes"}
@@ -367,37 +340,34 @@ export function EmergencyProfileCard({
             maxLength={300}
             value={draft.notes}
             onChange={(e) => onChangeDraft((prev) => ({ ...prev, notes: e.target.value }))}
-            placeholder="Carry EpiPen in backpack front zip. Speaks English & Hindi."
-            className="w-full resize-none rounded-lg border border-white/10 bg-[#090D15] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-red-500/60 focus:outline-none"
+            placeholder="Carry spare EpiPen in backpack front pocket"
+            className="input-field w-full resize-none rounded-lg px-3 py-2 text-sm"
           />
         </div>
 
-        {/* Collapsible Additional Profile & Safety Options */}
-        <div className="rounded-xl border border-white/[0.07] bg-[#0B0F17]/40">
+        {/* Additional Details */}
+        <div className="pt-4">
           <button
             type="button"
             onClick={() => setShowAdvanced((v) => !v)}
-            className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-medium text-slate-300 transition hover:text-white"
+            className="flex w-full items-center justify-between py-1 text-left text-xs font-medium text-[#a1a1aa] transition-colors duration-150 hover:text-[#ededef]"
           >
-            <span>
-              Additional Fields &amp; Scan Settings (Age band, Critical flags, Hospital, Organ
-              donor)
-            </span>
+            <span>More details (age band, critical flags, preferred hospital, organ donor)</span>
             {showAdvanced ? (
-              <ChevronUp className="h-4 w-4 text-slate-400" />
+              <ChevronUp className="h-4 w-4 text-[#71717a]" strokeWidth={1.5} />
             ) : (
-              <ChevronDown className="h-4 w-4 text-slate-400" />
+              <ChevronDown className="h-4 w-4 text-[#71717a]" strokeWidth={1.5} />
             )}
           </button>
 
           {showAdvanced && (
-            <div className="space-y-3.5 border-t border-white/[0.06] p-4">
-              <div className="grid gap-3.5 sm:grid-cols-2">
-                <div className="rounded-lg border border-white/[0.06] bg-[#090D15]/80 p-3">
+            <div className="mt-4 space-y-4 border-t border-white/[0.06] pt-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-slate-300">Age Band</span>
+                    <span className="text-xs font-medium text-[#a1a1aa]">Age band</span>
                     <PublicVisibilityToggle
-                      label="Age Band"
+                      label="Age band"
                       isPublic={isPublic("age_band")}
                       onToggle={() => onTogglePublicField("age_band")}
                       disabled={togglingField === "age_band"}
@@ -408,21 +378,21 @@ export function EmergencyProfileCard({
                     onChange={(e) =>
                       onChangeDraft((prev) => ({ ...prev, ageBand: e.target.value }))
                     }
-                    className="w-full rounded-lg border border-white/10 bg-[#0B0F17] px-2.5 py-1.5 text-xs text-white focus:border-red-500/60 focus:outline-none"
+                    className="input-field h-9 w-full rounded-lg px-3 text-sm"
                   >
                     {AGE_BANDS.map((band) => (
-                      <option key={band} value={band} className="bg-[#0B0F17]">
+                      <option key={band} value={band} className="bg-[#16171a]">
                         {band}
                       </option>
                     ))}
                   </select>
                 </div>
 
-                <div className="rounded-lg border border-white/[0.06] bg-[#090D15]/80 p-3">
+                <div>
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-slate-300">Preferred Hospital</span>
+                    <span className="text-xs font-medium text-[#a1a1aa]">Preferred hospital</span>
                     <PublicVisibilityToggle
-                      label="Preferred Hospital"
+                      label="Preferred hospital"
                       isPublic={isPublic("preferred_hospital")}
                       onToggle={() => onTogglePublicField("preferred_hospital")}
                       disabled={togglingField === "preferred_hospital"}
@@ -436,16 +406,16 @@ export function EmergencyProfileCard({
                       onChangeDraft((prev) => ({ ...prev, preferredHospital: e.target.value }))
                     }
                     placeholder="AIIMS / Apollo"
-                    className="w-full rounded-lg border border-white/10 bg-[#0B0F17] px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-red-500/60 focus:outline-none"
+                    className="input-field h-9 w-full rounded-lg px-3 text-sm"
                   />
                 </div>
               </div>
 
-              <div className="rounded-lg border border-white/[0.06] bg-[#090D15]/80 p-3">
+              <div>
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-slate-300">Critical Flags</span>
+                  <span className="text-xs font-medium text-[#a1a1aa]">Critical flags</span>
                   <PublicVisibilityToggle
-                    label="Critical Flags"
+                    label="Critical flags"
                     isPublic={isPublic("critical_flags")}
                     onToggle={() => onTogglePublicField("critical_flags")}
                     disabled={togglingField === "critical_flags"}
@@ -459,10 +429,10 @@ export function EmergencyProfileCard({
                         key={opt.id}
                         type="button"
                         onClick={() => toggleCriticalFlag(opt.id)}
-                        className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                        className={`h-7 rounded-md border px-2.5 text-xs transition-colors duration-150 ${
                           selected
-                            ? "border-red-500/50 bg-red-600/20 text-red-200"
-                            : "border-white/[0.08] bg-white/[0.03] text-slate-400 hover:text-slate-200"
+                            ? "border-[#e5484d]/50 bg-[#e5484d]/15 font-medium text-[#fca5a5]"
+                            : "border-white/[0.08] bg-transparent text-[#a1a1aa] hover:border-white/[0.16] hover:text-[#ededef]"
                         }`}
                       >
                         {opt.label}
@@ -472,29 +442,29 @@ export function EmergencyProfileCard({
                 </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-[#090D15]/80 px-3 py-2.5">
-                  <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-200">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="flex items-center justify-between rounded-lg border border-white/[0.08] bg-[#111214] px-3 py-2">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs text-[#ededef]">
                     <input
                       type="checkbox"
                       checked={draft.organDonor}
                       onChange={(e) =>
                         onChangeDraft((prev) => ({ ...prev, organDonor: e.target.checked }))
                       }
-                      className="rounded border-white/20 bg-[#0B0F17] accent-red-600"
+                      className="rounded border-white/20 bg-[#111214] accent-[#dc2626]"
                     />
                     Organ donor
                   </label>
                   <PublicVisibilityToggle
-                    label="Organ Donor"
+                    label="Organ donor"
                     isPublic={isPublic("organ_donor")}
                     onToggle={() => onTogglePublicField("organ_donor")}
                     disabled={togglingField === "organ_donor"}
                   />
                 </div>
 
-                <div className="rounded-lg border border-white/[0.06] bg-[#090D15]/80 px-3 py-2">
-                  <label className="mb-1 block text-[11px] text-slate-400">Scan Language</label>
+                <div>
+                  <label className="mb-1 block text-xs text-[#a1a1aa]">Scan language</label>
                   <select
                     value={draft.language}
                     onChange={(e) =>
@@ -503,15 +473,19 @@ export function EmergencyProfileCard({
                         language: e.target.value as "en" | "hi",
                       }))
                     }
-                    className="w-full rounded border border-white/10 bg-[#0B0F17] px-2 py-1 text-xs text-white"
+                    className="input-field h-9 w-full rounded-lg px-2.5 text-xs"
                   >
-                    <option value="en">English</option>
-                    <option value="hi">Hindi (हिन्दी)</option>
+                    <option value="en" className="bg-[#16171a]">
+                      English
+                    </option>
+                    <option value="hi" className="bg-[#16171a]">
+                      Hindi
+                    </option>
                   </select>
                 </div>
 
-                <div className="rounded-lg border border-white/[0.06] bg-[#090D15]/80 px-3 py-2">
-                  <label className="mb-1 block text-[11px] text-slate-400">Alert Mode</label>
+                <div>
+                  <label className="mb-1 block text-xs text-[#a1a1aa]">Alert mode</label>
                   <select
                     value={draft.alertMode}
                     onChange={(e) =>
@@ -520,10 +494,14 @@ export function EmergencyProfileCard({
                         alertMode: e.target.value as "instant" | "owner_first",
                       }))
                     }
-                    className="w-full rounded border border-white/10 bg-[#0B0F17] px-2 py-1 text-xs text-white"
+                    className="input-field h-9 w-full rounded-lg px-2.5 text-xs"
                   >
-                    <option value="instant">Instant Family Alert</option>
-                    <option value="owner_first">Owner First</option>
+                    <option value="instant" className="bg-[#16171a]">
+                      Instant family alert
+                    </option>
+                    <option value="owner_first" className="bg-[#16171a]">
+                      Owner first
+                    </option>
                   </select>
                 </div>
               </div>
@@ -532,32 +510,31 @@ export function EmergencyProfileCard({
         </div>
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] pt-4">
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-4">
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-red-950/50 transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-60"
+          className="h-9 rounded-lg bg-[#ededef] px-4 text-sm font-medium text-[#111214] transition-colors duration-150 hover:bg-white active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Save className="h-4 w-4" />
-          <span>{saving ? "Saving..." : isNew ? "Create Emergency Profile" : "Save Profile"}</span>
+          {saving ? "Saving..." : isNew ? "Create profile" : "Save changes"}
         </button>
 
         {!isNew && onDeleteProfile && (
           <div className="flex items-center gap-2">
             {confirmDelete ? (
               <>
-                <span className="text-xs text-red-300">Delete this profile &amp; its tags?</span>
+                <span className="text-xs text-[#fca5a5]">Delete profile and all tags?</span>
                 <button
                   type="button"
                   onClick={onDeleteProfile}
-                  className="rounded-lg border border-red-500/40 bg-red-600/20 px-3 py-1.5 text-xs font-semibold text-red-200 hover:bg-red-600/35"
+                  className="h-8 rounded-lg border border-[#e5484d]/40 bg-[#e5484d]/15 px-3 text-xs font-medium text-[#fca5a5] transition-colors duration-150 hover:bg-[#e5484d]/25"
                 >
-                  Confirm Delete
+                  Confirm
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(false)}
-                  className="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-slate-400 hover:text-white"
+                  className="h-8 rounded-lg px-2.5 text-xs text-[#a1a1aa] hover:text-[#ededef]"
                 >
                   Cancel
                 </button>
@@ -566,10 +543,9 @@ export function EmergencyProfileCard({
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] px-3 py-1.5 text-xs text-slate-400 transition hover:border-red-500/30 hover:text-red-300"
+                className="h-8 rounded-lg px-2.5 text-xs text-[#71717a] transition-colors duration-150 hover:text-[#fca5a5]"
               >
-                <Trash2 className="h-3.5 w-3.5" />
-                Delete Profile
+                Delete profile
               </button>
             )}
           </div>
