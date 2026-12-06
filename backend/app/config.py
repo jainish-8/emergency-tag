@@ -1,9 +1,12 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from cryptography.fernet import Fernet
 from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_BACKEND_ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
 _DEV_SECRET_KEY = "dev-only-change-me-32-bytes-minimum-secret-key"
 _DEV_DATA_ENCRYPTION_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
@@ -14,7 +17,7 @@ class Settings(BaseSettings):
     """Application settings loaded from environment variables or .env."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(_BACKEND_ENV_FILE, ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )

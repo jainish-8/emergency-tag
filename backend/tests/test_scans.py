@@ -229,3 +229,44 @@ def test_owner_scan_history_and_test_alert_endpoint(client):
     # Other user cannot see scanhist's scans
     authenticate_client(client, "stranger@example.com")
     assert client.get("/api/scans").json() == []
+
+
+def test_scan_respects_selected_whatsapp_sms_email_channels(db, make_tag):
+    tag, _ = make_tag(
+        contacts=[
+            EmergencyContact(
+                name="Priya",
+                phone="+919876543210",
+                email="priya@example.com",
+                priority=1,
+                alert_channels=["whatsapp", "email"],
+            ),
+        ]
+    )
+    ev = record_scan(db, tag, user_agent=BROWSER_UA, ip="1.2.3.4")
+    assert ev.alerts_queued is True
+    assert sorted(a.channel for a in ev.alerts) == ["email", "whatsapp"]
+
+
+def test_per_tag_cooldown_and_daily_cap_override_defaults(db, make_tag):
+    tag, _ = make_tag()
+    tag.cooldown_seconds = 60
+    tag.daily_alert_cap = 2
+    db.commit()
+
+    now = utcnow()
+    first = record_scan(db, tag, user_agent=BROWSER_UA, ip="1.1.1.1", now=now)
+    in_cd = record_scan(
+        db, tag, user_agent=BROWSER_UA, ip="1.1.1.1", now=now + timedelta(seconds=30)
+    )
+    second = record_scan(
+        db, tag, user_agent=BROWSER_UA, ip="1.1.1.1", now=now + timedelta(seconds=70)
+    )
+    over_cap = record_scan(
+        db, tag, user_agent=BROWSER_UA, ip="1.1.1.1", now=now + timedelta(seconds=140)
+    )
+
+    assert first.alerts_queued is True
+    assert in_cd.alerts_queued is False and in_cd.suppressed_reason == "cooldown"
+    assert second.alerts_queued is True
+    assert over_cap.alerts_queued is False and over_cap.suppressed_reason == "daily_cap"

@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Emergency Tag",
+    "title": "ResQ Tag",
     "version": "1.0.0"
   },
   "paths": {
@@ -1965,6 +1965,25 @@
             "title": "Priority",
             "default": 1
           },
+          "alert_channels": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "sms",
+                    "whatsapp",
+                    "email"
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alert Channels"
+          },
           "show_number_on_page": {
             "type": "boolean",
             "title": "Show Number On Page",
@@ -2024,6 +2043,13 @@
             "type": "integer",
             "title": "Priority"
           },
+          "alert_channels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Alert Channels"
+          },
           "verified_at": {
             "anyOf": [
               {
@@ -2071,6 +2097,7 @@
           "phone",
           "email",
           "priority",
+          "alert_channels",
           "verified_at",
           "opted_out",
           "opted_out_at",
@@ -2143,6 +2170,25 @@
               }
             ],
             "title": "Priority"
+          },
+          "alert_channels": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "sms",
+                    "whatsapp",
+                    "email"
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alert Channels"
           },
           "show_number_on_page": {
             "anyOf": [
@@ -2725,6 +2771,32 @@
             ],
             "title": "Tag Type",
             "default": "helmet"
+          },
+          "cooldown_seconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 86400.0,
+                "minimum": 30.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cooldown Seconds"
+          },
+          "daily_alert_cap": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Alert Cap"
           }
         },
         "type": "object",
@@ -2767,6 +2839,14 @@
             ],
             "title": "Status"
           },
+          "cooldown_seconds": {
+            "type": "integer",
+            "title": "Cooldown Seconds"
+          },
+          "daily_alert_cap": {
+            "type": "integer",
+            "title": "Daily Alert Cap"
+          },
           "public_url": {
             "anyOf": [
               {
@@ -2792,6 +2872,8 @@
           "tag_type",
           "token_version",
           "status",
+          "cooldown_seconds",
+          "daily_alert_cap",
           "created_at"
         ],
         "title": "TagResponse"
@@ -2827,6 +2909,48 @@
               }
             ],
             "title": "Tag Type"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "paused",
+                  "revoked"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "cooldown_seconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 86400.0,
+                "minimum": 30.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cooldown Seconds"
+          },
+          "daily_alert_cap": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Alert Cap"
           }
         },
         "type": "object",

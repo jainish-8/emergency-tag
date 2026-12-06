@@ -27,7 +27,7 @@ footer{margin-top:24px;font-size:.8rem;color:#555;border-top:1px solid #ddd;padd
 <body>
 <div class="banner">{{ t('banner') }}</div>
 <main>
-  <h1 class="name">{{ v.first_name }}</h1>
+  <h1 class="name">{{ v.first_name or t('hidden_name') }}</h1>
   {% if v.age_band %}<p class="sub">{{ t('age') }}: {{ v.age_band }}</p>{% endif %}
 
   {% if v.blood_group %}
@@ -68,6 +68,11 @@ footer{margin-top:24px;font-size:.8rem;color:#555;border-top:1px solid #ddd;padd
   {% if v.preferred_hospital %}
   <h2>{{ t('preferred_hospital') }}</h2>
   <p class="plain">{{ v.preferred_hospital }}</p>
+  {% endif %}
+
+  {% if v.notes %}
+  <h2>{{ t('notes') }}</h2>
+  <p class="plain">{{ v.notes }}</p>
   {% endif %}
 
   <footer>

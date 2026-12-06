@@ -98,3 +98,27 @@ def test_unknown_or_empty_blood_group_is_not_shown(client, db, make_tag):
     db.commit()
     html_empty = client.get(f"/t/{token}").text
     assert "Blood group" not in html_empty
+
+
+def test_display_name_and_notes_visibility_toggles(client, db, make_tag):
+    from app.security import encrypt_json
+
+    tag, token = make_tag(public_fields=["blood_group"])
+    tag.profile.medical_data_enc = encrypt_json(
+        {"notes": "Carry spare EpiPen in front pocket <script>alert(1)</script>"}
+    )
+    db.commit()
+
+    hidden_html = client.get(f"/t/{token}").text
+    assert "Rohan" not in hidden_html
+    assert "Emergency Tag Holder" in hidden_html
+    assert "Carry spare EpiPen" not in hidden_html
+
+    tag.profile.public_fields = ["display_name", "blood_group", "notes"]
+    db.commit()
+
+    shown_html = client.get(f"/t/{token}").text
+    assert "Rohan" in shown_html
+    assert "Carry spare EpiPen in front pocket" in shown_html
+    assert "<script>alert(1)</script>" not in shown_html
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in shown_html

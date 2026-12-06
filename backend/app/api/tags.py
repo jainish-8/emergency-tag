@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.profiles import get_owned_profile
+from app.config import get_settings
 from app.db import get_db
 from app.deps import get_current_user, record_audit_log
 from app.models import Profile, Tag, User
@@ -16,6 +17,7 @@ router = APIRouter(prefix="/api/tags", tags=["tags"])
 
 
 def tag_to_response(tag: Tag) -> TagResponse:
+    settings = get_settings()
     public_url = tag_url(str(tag.id), tag.token_version) if tag.status != "revoked" else None
     return TagResponse(
         id=tag.id,
@@ -24,6 +26,14 @@ def tag_to_response(tag: Tag) -> TagResponse:
         tag_type=tag.type,
         token_version=tag.token_version,
         status=tag.status,  # type: ignore[arg-type]
+        cooldown_seconds=(
+            tag.cooldown_seconds
+            if tag.cooldown_seconds is not None
+            else settings.alert_cooldown_seconds
+        ),
+        daily_alert_cap=(
+            tag.daily_alert_cap if tag.daily_alert_cap is not None else settings.daily_alert_cap
+        ),
         public_url=public_url,
         created_at=tag.created_at,
     )
@@ -74,6 +84,8 @@ def create_tag(
         token_hash="pending",
         token_version=1,
         status="active",
+        cooldown_seconds=payload.cooldown_seconds,
+        daily_alert_cap=payload.daily_alert_cap,
     )
     db.add(tag)
     db.flush()
@@ -102,6 +114,24 @@ def update_tag(
         tag.label = payload.label.strip()
     if payload.tag_type is not None:
         tag.type = payload.tag_type
+    if payload.cooldown_seconds is not None:
+        tag.cooldown_seconds = payload.cooldown_seconds
+    if payload.daily_alert_cap is not None:
+        tag.daily_alert_cap = payload.daily_alert_cap
+    if payload.status is not None:
+        if tag.status == "revoked" and payload.status != "revoked":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Revoked tags cannot be resumed or paused; regenerate to issue a new token",
+            )
+        tag.status = payload.status
+    record_audit_log(
+        db,
+        actor_user_id=current_user.id,
+        action="tag.update",
+        target_type="tag",
+        target_id=str(tag.id),
+    )
     db.commit()
     db.refresh(tag)
     return tag_to_response(tag)

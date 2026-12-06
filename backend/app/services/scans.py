@@ -5,7 +5,15 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.models import Alert, ScanEvent, Tag, new_id, utcnow
+from app.models import (
+    DEFAULT_ALERT_CHANNELS,
+    Alert,
+    EmergencyContact,
+    ScanEvent,
+    Tag,
+    new_id,
+    utcnow,
+)
 from app.security import generate_random_token, hash_ip, hash_token
 
 # Precise markers on purpose: a loose "bot" match could wrongly drop a real person's scan.
@@ -17,6 +25,19 @@ BOT_MARKERS = (
     "go-http-client", "headlesschrome", "lighthouse", "uptimerobot", "pingdom",
     "statuscake", "betteruptime",
 )
+
+
+def resolve_contact_channels(contact: EmergencyContact) -> list[str]:
+    """Return the contact's enabled alert channels filtered by reachable endpoints."""
+    raw = contact.alert_channels if contact.alert_channels else DEFAULT_ALERT_CHANNELS
+    resolved: list[str] = []
+    for channel in raw:
+        normalized = str(channel).strip().lower()
+        if normalized in ("sms", "whatsapp") and contact.phone and normalized not in resolved:
+            resolved.append(normalized)
+        elif normalized == "email" and contact.email and normalized not in resolved:
+            resolved.append(normalized)
+    return resolved
 
 
 def classify_ua(user_agent: str | None) -> str:
@@ -64,10 +85,18 @@ def record_scan(
     elif is_test:
         ev.suppressed_reason = "test"
     else:
+        cooldown_seconds = (
+            tag.cooldown_seconds
+            if tag.cooldown_seconds is not None
+            else s.alert_cooldown_seconds
+        )
+        daily_alert_cap = (
+            tag.daily_alert_cap if tag.daily_alert_cap is not None else s.daily_alert_cap
+        )
         base = (ScanEvent.tag_id == tag.id, ScanEvent.alerts_queued.is_(True))
         in_cooldown = db.scalar(
             select(func.count()).select_from(ScanEvent).where(
-                *base, ScanEvent.scanned_at >= now - timedelta(seconds=s.alert_cooldown_seconds)
+                *base, ScanEvent.scanned_at >= now - timedelta(seconds=cooldown_seconds)
             )
         )
         today = db.scalar(
@@ -77,7 +106,7 @@ def record_scan(
         )
         if in_cooldown:
             ev.suppressed_reason = "cooldown"
-        elif today >= s.daily_alert_cap:
+        elif today >= daily_alert_cap:
             ev.suppressed_reason = "daily_cap"
         else:
             contacts = [
@@ -86,10 +115,8 @@ def record_scan(
             ]
             pending_targets: list[tuple] = []
             for c in contacts:
-                if c.phone:
-                    pending_targets.append((c.id, "sms"))
-                if c.email:
-                    pending_targets.append((c.id, "email"))
+                for channel in resolve_contact_channels(c):
+                    pending_targets.append((c.id, channel))
             if pending_targets:
                 raw_alert_token = generate_random_token(24)
                 ev.alert_token_hash = hash_token(raw_alert_token)

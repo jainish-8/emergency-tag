@@ -667,6 +667,8 @@ export interface components {
              * @default 1
              */
             priority: number;
+            /** Alert Channels */
+            alert_channels?: ("sms" | "whatsapp" | "email")[] | null;
             /**
              * Show Number On Page
              * @default false
@@ -695,6 +697,8 @@ export interface components {
             email: string | null;
             /** Priority */
             priority: number;
+            /** Alert Channels */
+            alert_channels: string[];
             /** Verified At */
             verified_at: string | null;
             /** Opted Out */
@@ -721,6 +725,8 @@ export interface components {
             email?: string | null;
             /** Priority */
             priority?: number | null;
+            /** Alert Channels */
+            alert_channels?: ("sms" | "whatsapp" | "email")[] | null;
             /** Show Number On Page */
             show_number_on_page?: boolean | null;
         };
@@ -928,6 +934,10 @@ export interface components {
              * @enum {string}
              */
             tag_type: "helmet" | "phone" | "wallet" | "bag";
+            /** Cooldown Seconds */
+            cooldown_seconds?: number | null;
+            /** Daily Alert Cap */
+            daily_alert_cap?: number | null;
         };
         /** TagResponse */
         TagResponse: {
@@ -952,6 +962,10 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "paused" | "revoked";
+            /** Cooldown Seconds */
+            cooldown_seconds: number;
+            /** Daily Alert Cap */
+            daily_alert_cap: number;
             /** Public Url */
             public_url?: string | null;
             /**
@@ -966,6 +980,12 @@ export interface components {
             label?: string | null;
             /** Tag Type */
             tag_type?: ("helmet" | "phone" | "wallet" | "bag") | null;
+            /** Status */
+            status?: ("active" | "paused" | "revoked") | null;
+            /** Cooldown Seconds */
+            cooldown_seconds?: number | null;
+            /** Daily Alert Cap */
+            daily_alert_cap?: number | null;
         };
         /** TestAlertRequest */
         TestAlertRequest: {

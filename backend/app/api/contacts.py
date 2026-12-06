@@ -12,8 +12,13 @@ from sqlalchemy.orm import Session
 from app.api.profiles import get_owned_profile
 from app.db import get_db
 from app.deps import get_current_user, record_audit_log
-from app.models import EmergencyContact, Profile, User
-from app.schemas import ContactCreate, ContactResponse, ContactUpdate
+from app.models import DEFAULT_ALERT_CHANNELS, EmergencyContact, Profile, User
+from app.schemas import (
+    ContactCreate,
+    ContactResponse,
+    ContactUpdate,
+    default_channels_for_endpoints,
+)
 from app.security import generate_random_token, hash_secret
 from app.services.notifications import send_contact_verification_notice
 
@@ -88,6 +93,9 @@ def create_contact(
         phone=payload.phone,
         email=payload.email.lower() if payload.email else None,
         priority=payload.priority,
+        alert_channels=list(payload.alert_channels or default_channels_for_endpoints(
+            payload.phone, payload.email
+        )),
         verification_token_hash=hash_secret(raw_verify_token),
         show_number_on_page=payload.show_number_on_page,
     )
@@ -135,12 +143,39 @@ def update_contact(
 
     destination_changed = (new_phone != contact.phone) or (new_email != contact.email)
 
+    candidate_channels = (
+        list(payload.alert_channels)
+        if payload.alert_channels is not None
+        else list(contact.alert_channels or DEFAULT_ALERT_CHANNELS)
+    )
+    if payload.alert_channels is not None:
+        if any(ch in ("sms", "whatsapp") for ch in candidate_channels) and not new_phone:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Phone number is required for SMS or WhatsApp alerts",
+            )
+        if "email" in candidate_channels and not new_email:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Email address is required for Email alerts",
+            )
+    elif destination_changed:
+        candidate_channels = [
+            ch
+            for ch in candidate_channels
+            if (ch in ("sms", "whatsapp") and new_phone) or (ch == "email" and new_email)
+        ]
+        if not candidate_channels:
+            candidate_channels = default_channels_for_endpoints(new_phone, new_email)
+
     if payload.name is not None:
         contact.name = payload.name.strip()
     if payload.relation is not None:
         contact.relation = payload.relation.strip()
     if payload.priority is not None:
         contact.priority = payload.priority
+    if payload.alert_channels is not None or destination_changed:
+        contact.alert_channels = candidate_channels
     if payload.show_number_on_page is not None:
         if payload.show_number_on_page and contact.opted_out:
             raise HTTPException(

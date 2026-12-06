@@ -17,6 +17,8 @@ STRINGS = {
         "yes": "Yes",
         "no": "No",
         "preferred_hospital": "Preferred hospital",
+        "notes": "Emergency notes",
+        "hidden_name": "Emergency Tag Holder",
         "call_112": "Call 112 (emergency services)",
         "call_108": "Call 108 (ambulance, where available)",
         "call_contact": "Call",

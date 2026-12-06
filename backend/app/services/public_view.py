@@ -5,16 +5,14 @@ lives here and is covered by tests (tests/test_privacy.py).
 """
 import re
 
-from app.models import Profile
+from app.models import (
+    ALLOWED_PUBLIC_FIELDS,
+    Profile,
+)
+from app.models import (
+    DEFAULT_PUBLIC_FIELDS as DEFAULT_PUBLIC_FIELDS,
+)
 from app.security import decrypt_json
-
-# Fields the owner may choose to make public.
-ALLOWED_PUBLIC_FIELDS = {
-    "age_band", "blood_group", "critical_flags", "allergies",
-    "conditions", "medicines", "organ_donor", "preferred_hospital",
-}
-# Safe defaults for a new profile.
-DEFAULT_PUBLIC_FIELDS = ["age_band", "blood_group", "critical_flags", "allergies"]
 
 
 def _clean_phone(phone: str | None) -> str | None:
@@ -36,12 +34,19 @@ def build_public_view(profile: Profile) -> dict:
     )
 
     view: dict = {
-        "first_name": profile.display_first_name,
+        "first_name": profile.display_first_name if "display_name" in allowed else None,
         "last_verified": profile.last_verified_at,
         "age_band": profile.age_band if "age_band" in allowed else None,
         "blood_group": blood_group,
     }
-    for key in ("critical_flags", "allergies", "conditions", "medicines", "preferred_hospital"):
+    for key in (
+        "critical_flags",
+        "allergies",
+        "conditions",
+        "medicines",
+        "preferred_hospital",
+        "notes",
+    ):
         view[key] = medical.get(key) if key in allowed else None
     view["organ_donor"] = medical.get("organ_donor") if "organ_donor" in allowed else None
 

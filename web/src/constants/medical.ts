@@ -48,15 +48,36 @@ export const CONDITION_OPTIONS = [
 ] as const;
 
 export const PUBLIC_FIELD_TOGGLES = [
+  { key: "display_name", label: "Display name", defaultOn: true },
   { key: "age_band", label: "Age band", defaultOn: true },
   { key: "blood_group", label: "Blood group", defaultOn: true },
   { key: "critical_flags", label: "Critical emergency flags", defaultOn: true },
   { key: "allergies", label: "Allergies", defaultOn: true },
-  { key: "conditions", label: "Medical conditions", defaultOn: false },
-  { key: "medicines", label: "Current medicines", defaultOn: false },
+  { key: "conditions", label: "Chronic conditions", defaultOn: false },
+  { key: "medicines", label: "Medications", defaultOn: false },
+  { key: "notes", label: "Emergency notes", defaultOn: false },
   { key: "organ_donor", label: "Organ donor status", defaultOn: false },
   { key: "preferred_hospital", label: "Preferred hospital", defaultOn: false },
 ] as const;
+
+export const DEFAULT_PUBLIC_FIELDS: string[] = PUBLIC_FIELD_TOGGLES.filter(
+  (item) => item.defaultOn
+).map((item) => item.key);
+
+export const ALERT_CHANNEL_OPTIONS = [
+  { id: "sms", label: "SMS", requires: "phone" },
+  { id: "whatsapp", label: "WhatsApp", requires: "phone" },
+  { id: "email", label: "Email", requires: "email" },
+] as const;
+
+export const MAX_CONTACTS_PER_PROFILE = 3;
+
+export function resolveOptionLabel(
+  value: string,
+  options: readonly { id: string; label: string }[]
+): string {
+  return options.find((opt) => opt.id === value)?.label ?? value;
+}
 
 export const TAG_TYPES = [
   { id: "helmet", label: "Helmet Sticker" },

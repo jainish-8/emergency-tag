@@ -8,13 +8,34 @@ export type MedicalDataPayload = components["schemas"]["MedicalDataPayload"];
 export type ContactResponse = components["schemas"]["ContactResponse"];
 export type ContactCreate = components["schemas"]["ContactCreate"];
 export type ContactUpdate = components["schemas"]["ContactUpdate"];
+export type AlertChannel = "sms" | "whatsapp" | "email";
 export type TagResponse = components["schemas"]["TagResponse"];
 export type TagCreate = components["schemas"]["TagCreate"];
+export type TagUpdate = components["schemas"]["TagUpdate"];
 export type ScanHistoryItem = components["schemas"]["ScanHistoryItem"];
 export type TestAlertResponse = components["schemas"]["TestAlertResponse"];
 export type ConsentCreate = components["schemas"]["ConsentCreate"];
 export type ConsentResponse = components["schemas"]["ConsentResponse"];
 export type AccountExportResponse = components["schemas"]["AccountExportResponse"];
+
+const DEFAULT_API_BASE_URL =
+  typeof window !== "undefined" &&
+  window.location.hostname === "localhost" &&
+  window.location.port !== "8000"
+    ? "http://localhost:8000"
+    : "";
+
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ?? DEFAULT_API_BASE_URL
+).replace(/\/+$/, "");
+
+export function apiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) {
+    return path;
+  }
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  return `${API_BASE_URL}${normalizedPath}`;
+}
 
 export class ApiError extends Error {
   status: number;
@@ -33,7 +54,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set("Content-Type", "application/json");
   }
 
-  const res = await fetch(path, {
+  const res = await fetch(apiUrl(path), {
     ...init,
     headers,
     credentials: "include",
@@ -122,6 +143,11 @@ export const api = {
   createTag: (payload: TagCreate) =>
     request<TagResponse>("/api/tags", {
       method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateTag: (tagId: string, payload: TagUpdate) =>
+    request<TagResponse>(`/api/tags/${tagId}`, {
+      method: "PATCH",
       body: JSON.stringify(payload),
     }),
   pauseTag: (tagId: string) =>

@@ -30,12 +30,29 @@ def utc_now() -> datetime:
 utcnow = utc_now
 
 
+ALLOWED_PUBLIC_FIELDS: set[str] = {
+    "display_name",
+    "age_band",
+    "blood_group",
+    "critical_flags",
+    "allergies",
+    "conditions",
+    "medicines",
+    "organ_donor",
+    "preferred_hospital",
+    "notes",
+}
+
 DEFAULT_PUBLIC_FIELDS: list[str] = [
+    "display_name",
     "age_band",
     "blood_group",
     "critical_flags",
     "allergies",
 ]
+
+ALLOWED_ALERT_CHANNELS: tuple[str, ...] = ("sms", "whatsapp", "email")
+DEFAULT_ALERT_CHANNELS: list[str] = ["sms", "email"]
 
 
 class User(Base):
@@ -146,6 +163,9 @@ class EmergencyContact(Base):
     phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
     email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     priority: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    alert_channels: Mapped[list[str]] = mapped_column(
+        JSON, default=lambda: list(DEFAULT_ALERT_CHANNELS), nullable=False
+    )
     verification_token_hash: Mapped[str | None] = mapped_column(
         String(64), index=True, nullable=True
     )
@@ -172,6 +192,8 @@ class Tag(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     token_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     status: Mapped[str] = mapped_column(String(24), default="active", nullable=False)
+    cooldown_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    daily_alert_cap: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )

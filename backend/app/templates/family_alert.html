@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Emergency Alert — {{ v.first_name }}</title>
+<title>Emergency Alert — {{ holder_name }}</title>
 <style nonce="{{ nonce }}">
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#fff;color:#111;line-height:1.45}
@@ -41,7 +41,7 @@ footer{margin-top:24px;font-size:.8rem;color:#555;border-top:1px solid #ddd;padd
   </form>
   {% endif %}
 
-  <h1 class="name">{{ v.first_name }}</h1>
+  <h1 class="name">{{ holder_name }}</h1>
   <div class="card">
     <div><strong>Tag:</strong> {{ tag_label }}</div>
     <div><strong>Scanned at (IST):</strong> {{ scan_ist }}</div>
@@ -85,6 +85,11 @@ footer{margin-top:24px;font-size:.8rem;color:#555;border-top:1px solid #ddd;padd
   {% if v.preferred_hospital %}
   <h2>Preferred hospital</h2>
   <p class="plain">{{ v.preferred_hospital }}</p>
+  {% endif %}
+
+  {% if v.notes %}
+  <h2>Emergency notes</h2>
+  <p class="plain">{{ v.notes }}</p>
   {% endif %}
 
   <h2>Emergency contacts</h2>

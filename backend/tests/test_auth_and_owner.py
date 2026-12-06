@@ -461,6 +461,49 @@ def test_contacts_limit_get_preview_and_post_verify_opt_out(client):
     assert listed_after[0]["verified_at"] is None
 
 
+def test_contact_alert_channels_create_validate_and_update(client):
+    authenticate_client(client, "channels@example.com")
+    profile = client.post(
+        "/api/profiles",
+        json={"display_first_name": "Neha", "age_band": "18-30", "blood_group": "O+"},
+    ).json()
+
+    # WhatsApp without phone is rejected
+    bad = client.post(
+        f"/api/profiles/{profile['id']}/contacts",
+        json={
+            "name": "Sister",
+            "relation": "Sister",
+            "email": "sis@example.com",
+            "alert_channels": ["whatsapp", "email"],
+        },
+    )
+    assert bad.status_code == 422
+
+    # Valid SMS + WhatsApp + Email contact
+    created = client.post(
+        f"/api/profiles/{profile['id']}/contacts",
+        json={
+            "name": "Sister",
+            "relation": "Sister",
+            "phone": "9876543210",
+            "email": "sis@example.com",
+            "alert_channels": ["whatsapp", "email"],
+        },
+    )
+    assert created.status_code == 201
+    contact = created.json()
+    assert contact["alert_channels"] == ["whatsapp", "email"]
+
+    # Update channels via PUT /api/contacts/{id}
+    updated = client.put(
+        f"/api/contacts/{contact['id']}",
+        json={"alert_channels": ["sms", "whatsapp"]},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["alert_channels"] == ["sms", "whatsapp"]
+
+
 def test_tag_lifecycle_and_account_export_and_hard_purge(client, db_session):
     authenticate_client(client, "commuter@example.com")
     profile = client.post(
@@ -490,6 +533,9 @@ def test_tag_lifecycle_and_account_export_and_hard_purge(client, db_session):
     assert revoked["status"] == "revoked"
     assert revoked["public_url"] is None
     assert client.post(f"/api/tags/{tag['id']}/resume").status_code == 400
+    assert (
+        client.patch(f"/api/tags/{tag['id']}", json={"status": "active"}).status_code == 400
+    )
 
     consent = client.post("/api/consents", json={"consent_type": "privacy", "version": "1.0"})
     assert consent.status_code == 201
@@ -521,3 +567,42 @@ def test_tag_lifecycle_and_account_export_and_hard_purge(client, db_session):
     audit_actions = list(db_session.scalars(select(AuditLog.action)).all())
     assert "account.delete" in audit_actions
     assert "account.hard_purge" in audit_actions
+
+
+def test_tag_custom_cooldown_daily_cap_and_patch(client):
+    authenticate_client(client, "tagpatch@example.com")
+    profile = client.post(
+        "/api/profiles",
+        json={"display_first_name": "Kabir", "age_band": "18-30", "blood_group": "O+"},
+    ).json()
+
+    custom_tag = client.post(
+        "/api/tags",
+        json={
+            "profile_id": profile["id"],
+            "label": "Wallet Card",
+            "tag_type": "wallet",
+            "cooldown_seconds": 120,
+            "daily_alert_cap": 5,
+        },
+    )
+    assert custom_tag.status_code == 201
+    tag_data = custom_tag.json()
+    assert tag_data["cooldown_seconds"] == 120
+    assert tag_data["daily_alert_cap"] == 5
+
+    patched = client.patch(
+        f"/api/tags/{tag_data['id']}",
+        json={
+            "label": "PVC Wallet Card",
+            "cooldown_seconds": 300,
+            "daily_alert_cap": 3,
+            "status": "paused",
+        },
+    )
+    assert patched.status_code == 200
+    patched_data = patched.json()
+    assert patched_data["label"] == "PVC Wallet Card"
+    assert patched_data["cooldown_seconds"] == 300
+    assert patched_data["daily_alert_cap"] == 3
+    assert patched_data["status"] == "paused"

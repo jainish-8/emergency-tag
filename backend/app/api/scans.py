@@ -17,6 +17,7 @@ from app.schemas import (
     TestAlertResponse,
 )
 from app.security import generate_random_token, hash_token
+from app.services.scans import resolve_contact_channels
 from app.workers.alert_worker import _deliver_claimed_alert
 
 router = APIRouter(prefix="/api", tags=["scans"])
@@ -123,23 +124,12 @@ def send_test_alert(
     }
     created_alerts: list[AlertDelivery] = []
     for contact in active_contacts:
-        if contact.phone:
+        for channel in resolve_contact_channels(contact):
             created_alerts.append(
                 AlertDelivery(
                     scan_event_id=ev.id,
                     contact_id=contact.id,
-                    channel="sms",
-                    status="processing",
-                    payload=dict(alert_context),
-                    next_attempt_at=now,
-                )
-            )
-        if contact.email:
-            created_alerts.append(
-                AlertDelivery(
-                    scan_event_id=ev.id,
-                    contact_id=contact.id,
-                    channel="email",
+                    channel=channel,
                     status="processing",
                     payload=dict(alert_context),
                     next_attempt_at=now,

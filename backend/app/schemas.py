@@ -5,25 +5,19 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
-from app.models import DEFAULT_PUBLIC_FIELDS
+from app.models import (
+    ALLOWED_ALERT_CHANNELS,
+    ALLOWED_PUBLIC_FIELDS,
+    DEFAULT_PUBLIC_FIELDS,
+)
 
 AgeBand = Literal["0-12", "13-17", "18-30", "31-45", "46-60", "60+", "20-29"]
 BloodGroup = Literal["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "unknown"]
 LanguageCode = Literal["en", "hi"]
 AlertMode = Literal["instant", "owner_first"]
+AlertChannel = Literal["sms", "whatsapp", "email"]
 TagType = Literal["helmet", "phone", "wallet", "bag"]
 TagStatus = Literal["active", "paused", "revoked"]
-
-ALLOWED_PUBLIC_FIELDS: set[str] = {
-    "age_band",
-    "blood_group",
-    "critical_flags",
-    "allergies",
-    "conditions",
-    "medicines",
-    "organ_donor",
-    "preferred_hospital",
-}
 
 CRITICAL_FLAG_OPTIONS: tuple[str, ...] = (
     "diabetic",
@@ -191,12 +185,33 @@ class ProfileResponse(BaseModel):
 # --- Emergency Contact Schemas ---
 
 
+def normalize_alert_channels(channels: list[str] | None) -> list[str]:
+    if not channels:
+        return []
+    seen: list[str] = []
+    for ch in channels:
+        normalized = str(ch).strip().lower()
+        if normalized in ALLOWED_ALERT_CHANNELS and normalized not in seen:
+            seen.append(normalized)
+    return seen
+
+
+def default_channels_for_endpoints(phone: str | None, email: str | None) -> list[str]:
+    channels: list[str] = []
+    if phone:
+        channels.append("sms")
+    if email:
+        channels.append("email")
+    return channels
+
+
 class ContactCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     relation: str = Field(min_length=1, max_length=60)
     phone: str | None = Field(default=None, max_length=32)
     email: EmailStr | None = None
     priority: int = Field(default=1, ge=1, le=3)
+    alert_channels: list[AlertChannel] | None = None
     show_number_on_page: bool = False
 
     @field_validator("phone")
@@ -205,9 +220,20 @@ class ContactCreate(BaseModel):
         return normalize_phone(v)
 
     @model_validator(mode="after")
-    def require_phone_or_email(self) -> "ContactCreate":
+    def require_phone_or_email_and_valid_channels(self) -> "ContactCreate":
         if not self.phone and not self.email:
             raise ValueError("At least one of phone or email is required")
+        if self.alert_channels is None:
+            self.alert_channels = default_channels_for_endpoints(self.phone, self.email)  # type: ignore[assignment]
+            return self
+        normalized = normalize_alert_channels(self.alert_channels)
+        if not normalized:
+            raise ValueError("Select at least one alert channel")
+        if any(ch in ("sms", "whatsapp") for ch in normalized) and not self.phone:
+            raise ValueError("Phone number is required for SMS or WhatsApp alerts")
+        if "email" in normalized and not self.email:
+            raise ValueError("Email address is required for Email alerts")
+        self.alert_channels = normalized  # type: ignore[assignment]
         return self
 
 
@@ -217,12 +243,23 @@ class ContactUpdate(BaseModel):
     phone: str | None = Field(default=None, max_length=32)
     email: EmailStr | None = None
     priority: int | None = Field(default=None, ge=1, le=3)
+    alert_channels: list[AlertChannel] | None = None
     show_number_on_page: bool | None = None
 
     @field_validator("phone")
     @classmethod
     def validate_phone(cls, v: str | None) -> str | None:
         return normalize_phone(v)
+
+    @field_validator("alert_channels")
+    @classmethod
+    def validate_channels(cls, v: list[AlertChannel] | None) -> list[AlertChannel] | None:
+        if v is None:
+            return None
+        normalized = normalize_alert_channels(v)
+        if not normalized:
+            raise ValueError("Select at least one alert channel")
+        return normalized  # type: ignore[return-value]
 
 
 class ContactResponse(BaseModel):
@@ -233,6 +270,7 @@ class ContactResponse(BaseModel):
     phone: str | None
     email: str | None
     priority: int
+    alert_channels: list[str]
     verified_at: datetime | None
     opted_out: bool
     opted_out_at: datetime | None
@@ -249,11 +287,16 @@ class TagCreate(BaseModel):
     profile_id: uuid.UUID
     label: str = Field(min_length=1, max_length=100)
     tag_type: TagType = "helmet"
+    cooldown_seconds: int | None = Field(default=None, ge=30, le=86400)
+    daily_alert_cap: int | None = Field(default=None, ge=1, le=100)
 
 
 class TagUpdate(BaseModel):
     label: str | None = Field(default=None, min_length=1, max_length=100)
     tag_type: TagType | None = None
+    status: TagStatus | None = None
+    cooldown_seconds: int | None = Field(default=None, ge=30, le=86400)
+    daily_alert_cap: int | None = Field(default=None, ge=1, le=100)
 
 
 class TagResponse(BaseModel):
@@ -263,6 +306,8 @@ class TagResponse(BaseModel):
     tag_type: str
     token_version: int
     status: TagStatus
+    cooldown_seconds: int
+    daily_alert_cap: int
     public_url: str | None = None
     created_at: datetime
 

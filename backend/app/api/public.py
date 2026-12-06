@@ -224,6 +224,7 @@ def view_family_alert(
         name="family_alert.html",
         context={
             "v": view,
+            "holder_name": profile.display_first_name,
             "t": get_translator("en"),
             "all_keys": set(STRINGS["en"].keys()),
             "nonce": nonce,
