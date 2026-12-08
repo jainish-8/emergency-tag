@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import Depends, HTTPException, Request, status
@@ -32,10 +32,65 @@ def get_client_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
 
 
-def get_optional_user(
+def get_rough_location(request: Request) -> str | None:
+    """Extract non-identifying rough location from trusted proxy geo headers."""
+    settings = get_settings()
+    if not settings.TRUST_PROXY_HEADERS:
+        return None
+    city = (request.headers.get("cf-ipcity") or "").strip()
+    country = (
+        request.headers.get("cf-ipcountry")
+        or request.headers.get("cloudfront-viewer-country")
+        or request.headers.get("x-country-code")
+        or ""
+    ).strip()
+    if city and country and country.upper() != "XX":
+        return f"{city}, {country}"[:120]
+    if country and country.upper() != "XX":
+        return country[:120]
+    return None
+
+
+def describe_device(user_agent: str | None) -> str:
+    """Build a human-readable browser/OS summary from a User-Agent string."""
+    ua = (user_agent or "").strip()
+    if not ua:
+        return "Unknown device"
+    ua_lower = ua.lower()
+
+    if "edg/" in ua_lower:
+        browser = "Edge"
+    elif "firefox/" in ua_lower:
+        browser = "Firefox"
+    elif "chrome/" in ua_lower and "chromium" not in ua_lower:
+        browser = "Chrome"
+    elif "safari/" in ua_lower and "chrome/" not in ua_lower:
+        browser = "Safari"
+    elif "curl/" in ua_lower:
+        browser = "curl"
+    else:
+        browser = "Browser"
+
+    if "iphone" in ua_lower or "ipad" in ua_lower:
+        os_name = "iPhone" if "iphone" in ua_lower else "iPad"
+    elif "android" in ua_lower:
+        os_name = "Android"
+    elif "windows" in ua_lower:
+        os_name = "Windows"
+    elif "mac os" in ua_lower or "macintosh" in ua_lower:
+        os_name = "macOS"
+    elif "linux" in ua_lower:
+        os_name = "Linux"
+    else:
+        os_name = "Unknown OS"
+
+    return f"{browser} on {os_name}"
+
+
+def get_optional_session(
     request: Request, db: Session = Depends(get_db)
-) -> User | None:
-    """Return the signed-in User if a valid session cookie is present, else None."""
+) -> UserSession | None:
+    """Return the active UserSession if a valid session cookie is present, else None."""
     settings = get_settings()
     raw_token = request.cookies.get(settings.SESSION_COOKIE_NAME)
     if not raw_token:
@@ -48,9 +103,41 @@ def get_optional_user(
     if session_row is None or session_row.revoked_at is not None:
         return None
 
-    if _as_utc(session_row.expires_at) <= datetime.now(UTC):
+    now = datetime.now(UTC)
+    if _as_utc(session_row.expires_at) <= now:
         return None
 
+    user = db.get(User, session_row.user_id)
+    if user is None or user.deleted_at is not None:
+        return None
+
+    if session_row.last_active_at is None or (
+        now - _as_utc(session_row.last_active_at) >= timedelta(seconds=60)
+    ):
+        session_row.last_active_at = now
+        db.commit()
+    return session_row
+
+
+def get_current_session(
+    session_row: UserSession | None = Depends(get_optional_session),
+) -> UserSession:
+    """Require an active, non-revoked session."""
+    if session_row is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required",
+        )
+    return session_row
+
+
+def get_optional_user(
+    session_row: UserSession | None = Depends(get_optional_session),
+    db: Session = Depends(get_db),
+) -> User | None:
+    """Return the signed-in User if a valid session cookie is present, else None."""
+    if session_row is None:
+        return None
     user = db.get(User, session_row.user_id)
     if user is None or user.deleted_at is not None:
         return None

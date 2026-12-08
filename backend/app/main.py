@@ -9,8 +9,21 @@ from sqlalchemy.orm import Session
 from app.api import account, auth, contacts, profiles, public, scans, tags
 from app.config import get_settings
 from app.db import check_db_health, get_db
+from app.redaction import configure_redacting_logging, redact_secrets
 
 MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+DEFAULT_REACT_CSP = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self' https://fonts.googleapis.com; "
+    "font-src 'self' https://fonts.gstatic.com; "
+    "img-src 'self' data: blob:; "
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'none'; "
+    "form-action 'self'; "
+    "frame-ancestors 'none'"
+)
 
 
 def _extract_origin(url: str | None) -> str | None:
@@ -31,6 +44,8 @@ def create_app() -> FastAPI:
             handler = logging.StreamHandler()
             handler.setFormatter(logging.Formatter("%(levelname)s: %(name)s: %(message)s"))
             resq_logger.addHandler(handler)
+    configure_redacting_logging()
+    app_logger = logging.getLogger("resq.app")
     allowed_origins = {
         origin
         for origin in (
@@ -75,10 +90,36 @@ def create_app() -> FastAPI:
                         content={"detail": "Missing or invalid Origin/Referer header"},
                     )
 
-        response: Response = await call_next(request)
+        try:
+            response: Response = await call_next(request)
+        except Exception as exc:
+            app_logger.error(
+                "Unhandled error on %s %s: %s",
+                request.method,
+                redact_secrets(request.url.path),
+                redact_secrets(str(exc)),
+            )
+            raise
+
+        is_scan_page = request.url.path.startswith("/t/") and not request.url.path.endswith(
+            ("/scan", "/p.gif")
+        )
+        permissions_policy = (
+            "geolocation=(self), camera=(), microphone=(), payment=()"
+            if is_scan_page
+            else "geolocation=(), camera=(), microphone=(), payment=()"
+        )
+
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+        )
+        response.headers.setdefault("Content-Security-Policy", DEFAULT_REACT_CSP)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("Permissions-Policy", permissions_policy)
+        if request.url.path.startswith(("/t/", "/a/", "/c/")):
+            response.headers.setdefault("X-Robots-Tag", "noindex")
         return response
 
     @app.get("/health", tags=["ops"])

@@ -63,13 +63,12 @@ def test_claim_commits_processing_before_provider_call_and_marks_sent(db, make_t
 
 def test_worker_claims_at_most_20_alerts_per_batch(db, make_tag):
     tag, _ = make_tag()
-    ev = ScanEvent(tag_id=tag.id, is_bot=False, is_test=False, alerts_queued=True)
-    db.add(ev)
-    db.flush()
-
     contact = tag.profile.contacts[0]
     now = utcnow()
     for i in range(25):
+        ev = ScanEvent(tag_id=tag.id, is_bot=False, is_test=False, alerts_queued=True)
+        db.add(ev)
+        db.flush()
         db.add(
             AlertDelivery(
                 scan_event_id=ev.id,
@@ -117,12 +116,12 @@ def test_postgres_skip_locked_across_two_sessions(test_engine, db, make_tag):
         pytest.skip("Live two-session SKIP LOCKED concurrency test requires PostgreSQL")
 
     tag, _ = make_tag()
-    ev = ScanEvent(tag_id=tag.id, alerts_queued=True)
-    db.add(ev)
-    db.flush()
     contact = tag.profile.contacts[0]
     now = utcnow()
     for i in range(4):
+        ev = ScanEvent(tag_id=tag.id, alerts_queued=True)
+        db.add(ev)
+        db.flush()
         db.add(
             AlertDelivery(
                 scan_event_id=ev.id,
@@ -529,3 +528,123 @@ def test_smtp_email_provider_sends_and_handles_errors(monkeypatch):
     fail_res = provider.send_email("user@gmail.com", "OTP", "body")
     assert fail_res.ok is False
     assert "smtp error:" in (fail_res.error or "")
+
+
+def test_alert_unique_constraint_prevents_duplicate_channel_per_scan_and_contact(db, make_tag):
+    from sqlalchemy.exc import IntegrityError
+
+    tag, _ = make_tag()
+    ev = record_scan(db, tag, user_agent=BROWSER_UA, ip="1.2.3.4")
+    contact = tag.profile.contacts[0]
+
+    db.add(
+        AlertDelivery(
+            scan_event_id=ev.id,
+            contact_id=contact.id,
+            channel="sms",
+            status="queued",
+            payload={"raw_alert_token": "dup-tok"},
+        )
+    )
+    with pytest.raises(IntegrityError):
+        db.commit()
+    db.rollback()
+
+
+def test_deliver_claimed_alert_skips_already_sent_idempotently(db, make_tag, monkeypatch):
+    tag, _ = make_tag(
+        contacts=[EmergencyContact(name="Mom", phone="+919999900000", priority=1)]
+    )
+    ev = record_scan(db, tag, user_agent=BROWSER_UA, ip="1.2.3.4")
+    alert = ev.alerts[0]
+
+    assert process_due_alerts(db) == 1
+    assert len(get_captured_messages()) == 1
+
+    # Re-invoking delivery for an already-sent alert must not send a second SMS
+    calls = 0
+
+    def spy_send(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return DeliveryResult(ok=True, provider_message_id="dup")
+
+    monkeypatch.setattr(alert_worker, "send_scan_alert", spy_send)
+    alert_worker._deliver_claimed_alert(db, alert.id)
+    assert calls == 0
+    assert len(get_captured_messages()) == 1
+
+
+def test_sms_kill_switch_blocks_sms_while_allowing_email(db, make_tag, monkeypatch, caplog):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "SMS_KILL_SWITCH", True)
+
+    tag, _ = make_tag()  # Mom has both phone and email
+    ev = record_scan(db, tag, user_agent=BROWSER_UA, ip="1.2.3.4")
+    assert len(ev.alerts) == 2
+
+    assert process_due_alerts(db) == 2
+    captured = get_captured_messages()
+    assert [m.channel for m in captured] == ["email"]
+
+    db.expire_all()
+    by_channel = {a.channel: a for a in db.scalars(select(AlertDelivery)).all()}
+    assert by_channel["email"].status == "sent"
+    assert by_channel["sms"].status == "failed"
+    assert "kill switch" in (by_channel["sms"].last_error or "").lower()
+    assert "kill switch" in caplog.text.lower()
+
+    # Direct SMS provider call is also blocked
+    direct_res = get_sms_provider().send_sms("+919999900000", "direct sms")
+    assert direct_res.ok is False
+
+
+def test_daily_sms_spending_cap_with_warning_and_cap_alarms(db, make_tag, monkeypatch, caplog):
+    from app.models import AuditLog
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "SMS_COST_PER_MESSAGE", 1.0)
+    monkeypatch.setattr(settings, "DAILY_SMS_SPEND_CAP", 5.0)
+    monkeypatch.setattr(settings, "SMS_SPEND_ALARM_THRESHOLD", 0.8)
+    monkeypatch.setattr(settings, "OPS_ALERT_EMAIL", "ops@example.com")
+
+    tag, _ = make_tag(
+        contacts=[EmergencyContact(name="Mom", phone="+919999900000", priority=1)]
+    )
+    tag.cooldown_seconds = 0
+    tag.daily_alert_cap = 20
+    db.commit()
+
+    base_now = utcnow().replace(hour=10, minute=0, second=0, microsecond=0)
+    for i in range(6):
+        record_scan(
+            db,
+            tag,
+            user_agent=BROWSER_UA,
+            ip="1.2.3.4",
+            now=base_now + timedelta(seconds=i),
+        )
+
+    assert process_due_alerts(db, now=base_now + timedelta(seconds=10)) == 6
+
+    captured = get_captured_messages()
+    sms_msgs = [m for m in captured if m.channel == "sms"]
+    ops_emails = [m for m in captured if m.channel == "email" and m.recipient == "ops@example.com"]
+    assert len(sms_msgs) == 5
+    assert any(
+        "80%" in (m.subject or "") or "warning" in (m.subject or "").lower()
+        for m in ops_emails
+    )
+    assert any("cap" in (m.subject or "").lower() for m in ops_emails)
+
+    audit_actions = list(db.scalars(select(AuditLog.action)).all())
+    assert "ops.sms_spend_warning" in audit_actions
+    assert "ops.sms_spend_cap_reached" in audit_actions
+    assert "sms spend" in caplog.text.lower()
+
+    db.expire_all()
+    alerts = list(db.scalars(select(AlertDelivery).order_by(AlertDelivery.created_at.asc())).all())
+    assert sum(1 for a in alerts if a.status == "sent") == 5
+    blocked = [a for a in alerts if a.status == "failed"]
+    assert len(blocked) == 1
+    assert "spending cap" in (blocked[0].last_error or "").lower()

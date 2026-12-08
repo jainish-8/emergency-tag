@@ -1,6 +1,7 @@
 import hmac
 import logging
 import secrets
+import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
@@ -23,9 +24,23 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
-from app.deps import get_client_ip, get_current_user, record_audit_log
+from app.deps import (
+    describe_device,
+    get_client_ip,
+    get_current_session,
+    get_current_user,
+    get_rough_location,
+    record_audit_log,
+)
 from app.models import AuthChallenge, User, UserSession
-from app.schemas import MagicLinkRequest, MagicLinkResponse, UserResponse, VerifyOtpRequest
+from app.redaction import redact_secrets
+from app.schemas import (
+    MagicLinkRequest,
+    MagicLinkResponse,
+    SessionResponse,
+    UserResponse,
+    VerifyOtpRequest,
+)
 from app.security import (
     generate_otp_code,
     generate_random_token,
@@ -35,7 +50,7 @@ from app.security import (
     verify_secret_hash,
     verify_signed_payload,
 )
-from app.services.notifications import send_magic_link_email
+from app.services.notifications import notify_owner_security_event, send_magic_link_email
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 logger = logging.getLogger("resq.auth")
@@ -50,11 +65,14 @@ def _send_magic_link_background(to_email: str, raw_token: str, otp_code: str) ->
         if not result.ok:
             logger.error(
                 "Magic-link email delivery failed for %s: %s",
-                to_email,
-                result.error,
+                redact_secrets(to_email),
+                redact_secrets(result.error or ""),
             )
     except Exception:
-        logger.exception("Unexpected error sending magic-link email to %s", to_email)
+        logger.exception(
+            "Unexpected error sending magic-link email to %s",
+            redact_secrets(to_email),
+        )
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -99,19 +117,30 @@ def _get_or_create_user(
 
 def _create_session_and_set_cookie(
     db: Session, request: Request, response: Response, user: User
-) -> UserSession:
+) -> tuple[UserSession, bool]:
     settings = get_settings()
     raw_session_token = generate_random_token(32)
-    expires_at = datetime.now(UTC) + timedelta(days=settings.SESSION_TTL_DAYS)
+    now = datetime.now(UTC)
+    expires_at = now + timedelta(days=settings.SESSION_TTL_DAYS)
     client_ip = get_client_ip(request)
     user_agent = request.headers.get("user-agent", "")[:255] or None
+    rough_location = get_rough_location(request)
+
+    prior_sessions = list(
+        db.scalars(select(UserSession).where(UserSession.user_id == user.id)).all()
+    )
+    is_new_device = bool(prior_sessions) and not any(
+        (s.user_agent or "") == (user_agent or "") for s in prior_sessions
+    )
 
     session_row = UserSession(
         user_id=user.id,
         token_hash=hash_secret(raw_session_token),
         expires_at=expires_at,
         user_agent=user_agent,
+        rough_location=rough_location,
         ip_hash=hash_ip(client_ip),
+        last_active_at=now,
     )
     db.add(session_row)
 
@@ -124,7 +153,23 @@ def _create_session_and_set_cookie(
         samesite="lax",
         path="/",
     )
-    return session_row
+    return session_row, is_new_device
+
+
+def _notify_new_device_if_needed(
+    user: User, session_row: UserSession, is_new_device: bool
+) -> None:
+    if not is_new_device:
+        return
+    device = describe_device(session_row.user_agent)
+    location = session_row.rough_location or "Unknown location"
+    notify_owner_security_event(
+        user_id=user.id,
+        to_email=user.email,
+        subject="New device sign-in",
+        summary="A new device signed in to your account.",
+        details=f"{device} ({location})",
+    )
 
 
 @router.post("/magic-link", response_model=MagicLinkResponse)
@@ -234,6 +279,8 @@ def verify_otp_code(
             detail="Sign-in code has expired",
         )
 
+    code_hash = challenge.code_hash
+
     # Atomically record the attempt BEFORE comparing the code to prevent parallel brute force
     attempt_res = db.execute(
         update(AuthChallenge)
@@ -247,13 +294,19 @@ def verify_otp_code(
     )
     if attempt_res.rowcount == 0:
         db.rollback()
+        latest = db.get(AuthChallenge, challenge.id)
+        if latest is None or latest.consumed_at is not None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired sign-in code",
+            )
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many invalid attempts; request a new code",
         )
     db.commit()
 
-    if not verify_secret_hash(payload.code.strip(), challenge.code_hash):
+    if not verify_secret_hash(payload.code.strip(), code_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired sign-in code",
@@ -277,7 +330,7 @@ def verify_otp_code(
         )
 
     user = _get_or_create_user(db, email=normalized_email)
-    _create_session_and_set_cookie(db, request, response, user)
+    session_row, is_new_device = _create_session_and_set_cookie(db, request, response, user)
     record_audit_log(
         db,
         actor_user_id=user.id,
@@ -287,6 +340,7 @@ def verify_otp_code(
     )
     db.commit()
     db.refresh(user)
+    _notify_new_device_if_needed(user, session_row, is_new_device)
     return user
 
 
@@ -396,7 +450,7 @@ async def consume_magic_link(
             url=f"{settings.FRONTEND_URL}/dashboard",
             status_code=status.HTTP_302_FOUND,
         )
-        _create_session_and_set_cookie(db, request, redir, user)
+        session_row, is_new_device = _create_session_and_set_cookie(db, request, redir, user)
         record_audit_log(
             db,
             actor_user_id=user.id,
@@ -405,9 +459,10 @@ async def consume_magic_link(
             target_id=str(user.id),
         )
         db.commit()
+        _notify_new_device_if_needed(user, session_row, is_new_device)
         return redir
 
-    _create_session_and_set_cookie(db, request, response, user)
+    session_row, is_new_device = _create_session_and_set_cookie(db, request, response, user)
     record_audit_log(
         db,
         actor_user_id=user.id,
@@ -417,6 +472,7 @@ async def consume_magic_link(
     )
     db.commit()
     db.refresh(user)
+    _notify_new_device_if_needed(user, session_row, is_new_device)
     return UserResponse.model_validate(user)
 
 
@@ -475,7 +531,9 @@ def google_callback(
     if (
         state_payload is None
         or not cookie_nonce
+        or not cookie_nonce.isascii()
         or not isinstance(state_nonce, str)
+        or not state_nonce.isascii()
         or not hmac.compare_digest(cookie_nonce, state_nonce)
     ):
         raise HTTPException(
@@ -527,7 +585,7 @@ def google_callback(
         status_code=status.HTTP_302_FOUND,
     )
     redir.delete_cookie(key=settings.OAUTH_STATE_COOKIE_NAME, path="/api/auth/google")
-    _create_session_and_set_cookie(db, request, redir, user)
+    session_row, is_new_device = _create_session_and_set_cookie(db, request, redir, user)
     record_audit_log(
         db,
         actor_user_id=user.id,
@@ -536,6 +594,7 @@ def google_callback(
         target_id=str(user.id),
     )
     db.commit()
+    _notify_new_device_if_needed(user, session_row, is_new_device)
     return redir
 
 
@@ -563,3 +622,189 @@ def logout(
 
     response.delete_cookie(key=settings.SESSION_COOKIE_NAME, path="/")
     return {"message": "Signed out"}
+
+
+@router.get("/sessions", response_model=list[SessionResponse])
+def list_active_sessions(
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+    db: Session = Depends(get_db),
+) -> list[SessionResponse]:
+    now = datetime.now(UTC)
+    sessions = list(
+        db.scalars(
+            select(UserSession)
+            .where(
+                UserSession.user_id == current_user.id,
+                UserSession.revoked_at.is_(None),
+                UserSession.expires_at > now,
+            )
+            .order_by(UserSession.last_active_at.desc(), UserSession.created_at.desc())
+        ).all()
+    )
+    return [
+        SessionResponse(
+            id=s.id,
+            device=describe_device(s.user_agent),
+            rough_location=s.rough_location,
+            created_at=s.created_at,
+            last_active_at=s.last_active_at,
+            expires_at=s.expires_at,
+            is_current=(s.id == current_session.id),
+        )
+        for s in sessions
+    ]
+
+
+@router.delete("/sessions/{session_id}")
+def revoke_single_session(
+    session_id: uuid.UUID,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    current_session: UserSession = Depends(get_current_session),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    target = db.scalar(
+        select(UserSession).where(
+            UserSession.id == session_id,
+            UserSession.user_id == current_user.id,
+            UserSession.revoked_at.is_(None),
+        )
+    )
+    if target is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Active session not found",
+        )
+    target.revoked_at = datetime.now(UTC)
+    record_audit_log(
+        db,
+        actor_user_id=current_user.id,
+        action="auth.session_revoke",
+        target_type="session",
+        target_id=str(target.id),
+    )
+    db.commit()
+    if target.id == current_session.id:
+        response.delete_cookie(key=get_settings().SESSION_COOKIE_NAME, path="/")
+    return {"message": "Session revoked"}
+
+
+def _revoke_all_user_sessions(
+    db: Session, user_id: uuid.UUID, *, action: str
+) -> int:
+    now = datetime.now(UTC)
+    res = db.execute(
+        update(UserSession)
+        .where(
+            UserSession.user_id == user_id,
+            UserSession.revoked_at.is_(None),
+        )
+        .values(revoked_at=now),
+        execution_options={"synchronize_session": False},
+    )
+    record_audit_log(
+        db,
+        actor_user_id=user_id,
+        action=action,
+        target_type="user",
+        target_id=str(user_id),
+    )
+    db.commit()
+    return res.rowcount or 0
+
+
+@router.post("/sessions/revoke-all")
+def sign_out_everywhere(
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, int | str]:
+    revoked_count = _revoke_all_user_sessions(
+        db, current_user.id, action="auth.logout_all"
+    )
+    response.delete_cookie(key=get_settings().SESSION_COOKIE_NAME, path="/")
+    return {"message": "Signed out everywhere", "revoked_count": revoked_count}
+
+
+@router.get("/security/revoke-all", response_class=HTMLResponse)
+def preview_security_revoke_all(
+    request: Request,
+    token: str = Query(..., min_length=16),
+) -> HTMLResponse:
+    """Render confirmation form so email link scanners cannot revoke sessions on GET."""
+    nonce = secrets.token_urlsafe(16)
+    return templates.TemplateResponse(
+        request=request,
+        name="confirm_action.html",
+        context={
+            "title": "This Was Not Me — Sign Out Everywhere",
+            "description": (
+                "Click below to immediately sign out every active session and device "
+                "on your account."
+            ),
+            "action_url": "/api/auth/security/revoke-all",
+            "button_label": "Sign Out All Devices",
+            "token": token,
+            "redirect_flag": False,
+            "danger": True,
+            "nonce": nonce,
+        },
+        headers={
+            "Cache-Control": "no-store",
+            "Referrer-Policy": "no-referrer",
+            "X-Robots-Tag": "noindex",
+            "Content-Security-Policy": (
+                f"default-src 'none'; style-src 'nonce-{nonce}'; "
+                "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+            ),
+        },
+    )
+
+
+@router.post("/security/revoke-all")
+async def execute_security_revoke_all(
+    request: Request,
+    response: Response,
+    token: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> dict[str, int | str]:
+    resolved_token = token
+    content_type = (request.headers.get("content-type") or "").lower()
+    if resolved_token is None:
+        if "application/json" in content_type:
+            body = await request.json()
+            if isinstance(body, dict):
+                raw = body.get("token")
+                resolved_token = raw if isinstance(raw, str) else None
+        elif (
+            "application/x-www-form-urlencoded" in content_type
+            or "multipart/form-data" in content_type
+        ):
+            form = await request.form()
+            raw = form.get("token")
+            resolved_token = raw if isinstance(raw, str) else None
+
+    payload = verify_signed_payload(resolved_token or "")
+    if payload is None or payload.get("purpose") != "security_revoke_all":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired security token",
+        )
+    try:
+        user_id = uuid.UUID(str(payload.get("user_id")))
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired security token",
+        ) from exc
+
+    revoked_count = _revoke_all_user_sessions(
+        db, user_id, action="auth.security_revoke_all"
+    )
+    response.delete_cookie(key=get_settings().SESSION_COOKIE_NAME, path="/")
+    return {
+        "status": "revoked",
+        "revoked_count": revoked_count,
+        "message": "All active sessions have been signed out.",
+    }

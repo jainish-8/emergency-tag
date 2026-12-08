@@ -117,6 +117,16 @@ class UserResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class SessionResponse(BaseModel):
+    id: uuid.UUID
+    device: str
+    rough_location: str | None = None
+    created_at: datetime
+    last_active_at: datetime
+    expires_at: datetime
+    is_current: bool = False
+
+
 # --- Profile & Medical Schemas ---
 
 

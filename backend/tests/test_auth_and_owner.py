@@ -1,13 +1,17 @@
 import re
+import threading
 from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select, text
+from sqlalchemy import create_engine, func, select, text
+from sqlalchemy.orm import sessionmaker
 from starlette.requests import Request
 
 from app.config import get_settings
+from app.db import Base, enable_sqlite_foreign_keys, get_db
 from app.deps import get_client_ip
+from app.main import create_app
 from app.models import (
     Alert,
     AuditLog,
@@ -132,6 +136,46 @@ def test_google_oauth_verifies_state_and_email_verified(client, monkeypatch):
     )
     assert csrf_login.status_code == 400
 
+    # Non-ASCII state cookie returns 400 cleanly (never 500 TypeError in compare_digest)
+    non_ascii_cookie_login = client.get(
+        f"/api/auth/google/callback?code=abc&state={state}",
+        headers=[
+            (b"origin", b"http://localhost:5173"),
+            (
+                b"cookie",
+                f"{settings.OAUTH_STATE_COOKIE_NAME}=wrong-nonc".encode("ascii") + b"\xe9",
+            ),
+        ],
+        follow_redirects=False,
+    )
+    assert non_ascii_cookie_login.status_code == 400
+
+    # State cookie is short-lived, HttpOnly, SameSite=Lax, and scoped to /api/auth/google
+    set_cookie_header = login_resp.headers.get("set-cookie", "")
+    assert f"{settings.OAUTH_STATE_COOKIE_NAME}=" in set_cookie_header
+    assert "HttpOnly" in set_cookie_header
+    assert "Max-Age=600" in set_cookie_header
+    assert "SameSite=lax" in set_cookie_header.replace("SameSite=Lax", "SameSite=lax")
+    assert "Path=/api/auth/google" in set_cookie_header
+
+    # Expired state token is rejected even when matching cookie nonce is present
+    from app.security import sign_payload
+
+    expired_nonce = "expired-nonce-val"
+    expired_state = sign_payload({"nonce": expired_nonce}, expires_in_seconds=-5)
+    expired_client = TestClient(
+        client.app,
+        headers={"Origin": "http://localhost:5173"},
+        cookies={settings.OAUTH_STATE_COOKIE_NAME: expired_nonce},
+    )
+    assert (
+        expired_client.get(
+            f"/api/auth/google/callback?code=abc&state={expired_state}",
+            follow_redirects=False,
+        ).status_code
+        == 400
+    )
+
     # Valid state WITH mismatched cookie is rejected
     mismatch_client = TestClient(
         client.app,
@@ -199,8 +243,9 @@ def test_magic_link_invalidates_old_challenges_and_rate_limits(client, db_sessio
     assert r1.status_code == 200
     first_body = get_captured_messages()[-1].body
     first_code = re.search(r"Use code (\d{6})", first_body).group(1)
+    first_token = re.search(r"token=([A-Za-z0-9_\-]+)", first_body).group(1)
 
-    # Second request invalidates the first challenge
+    # Second request invalidates both the first OTP code and the first magic-link token
     r2 = client.post("/api/auth/magic-link", json={"email": "flood@example.com"})
     assert r2.status_code == 200
     assert (
@@ -209,6 +254,9 @@ def test_magic_link_invalidates_old_challenges_and_rate_limits(client, db_sessio
         ).status_code
         == 401
     )
+    assert (
+        client.post("/api/auth/magic-link/verify", json={"token": first_token}).status_code == 401
+    )
 
     # Requests 3, 4, 5 succeed; 6th for same email is silently suppressed
     for _ in range(3):
@@ -216,6 +264,7 @@ def test_magic_link_invalidates_old_challenges_and_rate_limits(client, db_sessio
             client.post("/api/auth/magic-link", json={"email": "flood@example.com"}).status_code
             == 200
         )
+    fifth_code = re.search(r"Use code (\d{6})", get_captured_messages()[-1].body).group(1)
     before_6th = len(get_captured_messages())
     sixth = client.post("/api/auth/magic-link", json={"email": "flood@example.com"})
     assert sixth.status_code == 200
@@ -227,6 +276,13 @@ def test_magic_link_invalidates_old_challenges_and_rate_limits(client, db_sessio
             .where(AuthChallenge.email == "flood@example.com")
         )
         == 5
+    )
+    # Rate-limited 6th request must not invalidate the active 5th challenge
+    assert (
+        client.post(
+            "/api/auth/verify", json={"email": "flood@example.com", "code": fifth_code}
+        ).status_code
+        == 200
     )
 
     # Per-IP limit (20/hour across different emails)
@@ -606,3 +662,287 @@ def test_tag_custom_cooldown_daily_cap_and_patch(client):
     assert patched_data["cooldown_seconds"] == 300
     assert patched_data["daily_alert_cap"] == 3
     assert patched_data["status"] == "paused"
+
+
+def test_otp_attempts_are_committed_before_compare_and_survive_parallel_guesses(
+    tmp_path, monkeypatch
+):
+    from app.api import auth as auth_api
+    from app.security import verify_secret_hash
+
+    db_file = tmp_path / "parallel_otp.db"
+    eng = create_engine(
+        f"sqlite+pysqlite:///{db_file}",
+        connect_args={"check_same_thread": False, "timeout": 30},
+    )
+    enable_sqlite_foreign_keys(eng)
+    Base.metadata.create_all(bind=eng)
+    SessionFactory = sessionmaker(autocommit=False, autoflush=False, bind=eng)
+
+    app = create_app()
+
+    def override_get_db():
+        session = SessionFactory()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    try:
+        with TestClient(app, headers={"Origin": "http://localhost:5173"}) as c:
+            assert (
+                c.post("/api/auth/magic-link", json={"email": "atomic@example.com"}).status_code
+                == 200
+            )
+            valid_code = re.search(
+                r"Use code (\d{6})", get_captured_messages()[-1].body
+            ).group(1)
+
+        observed_attempts_during_compare: list[int] = []
+        barrier = threading.Barrier(8)
+
+        def spy_verify(value: str, expected_hash: str) -> bool:
+            with SessionFactory() as check_db:
+                row = check_db.scalar(
+                    select(AuthChallenge).where(AuthChallenge.email == "atomic@example.com")
+                )
+                observed_attempts_during_compare.append(row.attempts)
+            return verify_secret_hash(value, expected_hash)
+
+        monkeypatch.setattr(auth_api, "verify_secret_hash", spy_verify)
+
+        statuses: list[int] = []
+        lock = threading.Lock()
+
+        def worker() -> None:
+            with TestClient(app, headers={"Origin": "http://localhost:5173"}) as tc:
+                barrier.wait()
+                resp = tc.post(
+                    "/api/auth/verify",
+                    json={"email": "atomic@example.com", "code": "000000"},
+                )
+                with lock:
+                    statuses.append(resp.status_code)
+
+        threads = [threading.Thread(target=worker) for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        assert statuses.count(401) == 5
+        assert statuses.count(429) == 3
+        assert len(observed_attempts_during_compare) == 5
+        assert all(count >= 1 for count in observed_attempts_during_compare)
+
+        # Even the valid code is rejected with 429 once max attempts are exhausted
+        with TestClient(app, headers={"Origin": "http://localhost:5173"}) as c:
+            locked = c.post(
+                "/api/auth/verify",
+                json={"email": "atomic@example.com", "code": valid_code},
+            )
+            assert locked.status_code == 429
+    finally:
+        eng.dispose()
+
+
+def test_otp_concurrent_consume_returns_401_not_429(client, db_session, monkeypatch):
+    client.post("/api/auth/magic-link", json={"email": "race@example.com"})
+    code = re.search(r"Use code (\d{6})", get_captured_messages()[-1].body).group(1)
+
+    original_execute = db_session.execute
+    injected = False
+
+    def racing_execute(stmt, *args, **kwargs):
+        nonlocal injected
+        if not injected and getattr(stmt, "is_dml", False):
+            injected = True
+            from sqlalchemy import update as sa_update
+
+            original_execute(
+                sa_update(AuthChallenge)
+                .where(AuthChallenge.email == "race@example.com")
+                .values(consumed_at=utc_now())
+            )
+            db_session.commit()
+        return original_execute(stmt, *args, **kwargs)
+
+    monkeypatch.setattr(db_session, "execute", racing_execute)
+    resp = client.post("/api/auth/verify", json={"email": "race@example.com", "code": code})
+    assert resp.status_code == 401
+
+
+def test_active_sessions_list_revoke_one_and_sign_out_everywhere(client, monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "TRUST_PROXY_HEADERS", True)
+
+    # Device 1 signs in
+    c1 = TestClient(
+        client.app,
+        headers={
+            "Origin": "http://localhost:5173",
+            "User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/120.0",
+            "CF-Connecting-IP": "198.51.100.10",
+            "CF-IPCountry": "IN",
+            "CF-IPCity": "Bengaluru",
+        },
+    )
+    authenticate_client(c1, "sessions@example.com")
+
+    # Device 2 signs in
+    c2 = TestClient(
+        client.app,
+        headers={
+            "Origin": "http://localhost:5173",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Firefox/125.0",
+            "CF-Connecting-IP": "203.0.113.20",
+            "CF-IPCountry": "IN",
+            "CF-IPCity": "Delhi",
+        },
+    )
+    authenticate_client(c2, "sessions@example.com")
+
+    list_resp = c2.get("/api/auth/sessions")
+    assert list_resp.status_code == 200
+    sessions = list_resp.json()
+    assert len(sessions) == 2
+    current = next(s for s in sessions if s["is_current"])
+    other = next(s for s in sessions if not s["is_current"])
+    assert "Firefox" in current["device"] and "Windows" in current["device"]
+    assert current["rough_location"] == "Delhi, IN"
+    assert current["last_active_at"] is not None
+    assert "Chrome" in other["device"] and "Android" in other["device"]
+    assert other["rough_location"] == "Bengaluru, IN"
+
+    # Revoke device 1 only
+    rev_resp = c2.delete(f"/api/auth/sessions/{other['id']}")
+    assert rev_resp.status_code == 200
+    assert c1.get("/api/auth/me").status_code == 401
+    assert c2.get("/api/auth/me").status_code == 200
+
+    # Sign out everywhere revokes device 2 as well
+    all_resp = c2.post("/api/auth/sessions/revoke-all")
+    assert all_resp.status_code == 200
+    assert c2.get("/api/auth/me").status_code == 401
+
+
+def test_security_emails_and_this_was_not_me_revokes_all_sessions(client, db_session):
+    c1 = TestClient(
+        client.app,
+        headers={
+            "Origin": "http://localhost:5173",
+            "User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/120.0",
+        },
+    )
+    authenticate_client(c1, "secmail@example.com")
+
+    # Repeat sign-in on same device should NOT trigger a new-device email
+    before_same = len(get_captured_messages())
+    c1_repeat = TestClient(
+        client.app,
+        headers={
+            "Origin": "http://localhost:5173",
+            "User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/120.0",
+        },
+    )
+    authenticate_client(c1_repeat, "secmail@example.com")
+    same_device_emails = [
+        m
+        for m in get_captured_messages()[before_same:]
+        if m.channel == "email" and "new device" in (m.subject or "").lower()
+    ]
+    assert same_device_emails == []
+
+    # Sign in from a NEW device triggers security email with 'This was not me' link
+    before_new = len(get_captured_messages())
+    c2 = TestClient(
+        client.app,
+        headers={
+            "Origin": "http://localhost:5173",
+            "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1",
+        },
+    )
+    authenticate_client(c2, "secmail@example.com")
+    new_dev_email = next(
+        m
+        for m in get_captured_messages()[before_new:]
+        if m.channel == "email"
+        and m.recipient == "secmail@example.com"
+        and "new device" in (m.subject or "").lower()
+    )
+    assert "this was not me" in new_dev_email.body.lower()
+    revoke_match = re.search(
+        r"/api/auth/security/revoke-all\?token=([A-Za-z0-9_\-\.]+)", new_dev_email.body
+    )
+    assert revoke_match is not None
+    revoke_token = revoke_match.group(1)
+
+    # Create profile, add contact, update contact, export, and delete -> each sends security email
+    profile = c1.post(
+        "/api/profiles",
+        json={"display_first_name": "Ananya", "age_band": "18-30", "blood_group": "A+"},
+    ).json()
+
+    before_add_contact = len(get_captured_messages())
+    contact = c1.post(
+        f"/api/profiles/{profile['id']}/contacts",
+        json={"name": "Dad", "relation": "Father", "phone": "9876543210", "email": "dad@ex.com"},
+    ).json()
+    add_sec_email = next(
+        m
+        for m in get_captured_messages()[before_add_contact:]
+        if m.channel == "email"
+        and m.recipient == "secmail@example.com"
+        and "contact" in (m.subject or "").lower()
+    )
+    assert "this was not me" in add_sec_email.body.lower()
+
+    before_upd_contact = len(get_captured_messages())
+    c1.put(f"/api/contacts/{contact['id']}", json={"phone": "9876543211"})
+    upd_sec_email = next(
+        m
+        for m in get_captured_messages()[before_upd_contact:]
+        if m.channel == "email"
+        and m.recipient == "secmail@example.com"
+        and "contact" in (m.subject or "").lower()
+    )
+    assert "this was not me" in upd_sec_email.body.lower()
+
+    before_export = len(get_captured_messages())
+    assert c1.get("/api/account/export").status_code == 200
+    export_sec_email = next(
+        m
+        for m in get_captured_messages()[before_export:]
+        if m.channel == "email"
+        and m.recipient == "secmail@example.com"
+        and "export" in (m.subject or "").lower()
+    )
+    assert "this was not me" in export_sec_email.body.lower()
+
+    # Clicking GET on 'This was not me' renders confirmation page and MUST NOT revoke sessions yet
+    get_revoke = c1.get(f"/api/auth/security/revoke-all?token={revoke_token}")
+    assert get_revoke.status_code == 200
+    assert 'method="post"' in get_revoke.text
+    assert c1.get("/api/auth/me").status_code == 200
+    assert c2.get("/api/auth/me").status_code == 200
+
+    # Submitting POST revokes ALL active sessions
+    post_revoke = c1.post("/api/auth/security/revoke-all", data={"token": revoke_token})
+    assert post_revoke.status_code == 200
+    assert c1.get("/api/auth/me").status_code == 401
+    assert c2.get("/api/auth/me").status_code == 401
+
+    # Re-authenticate and test account deletion security email
+    authenticate_client(c1, "secmail@example.com")
+    before_del = len(get_captured_messages())
+    assert c1.delete("/api/account").status_code == 200
+    del_sec_email = next(
+        m
+        for m in get_captured_messages()[before_del:]
+        if m.channel == "email"
+        and m.recipient == "secmail@example.com"
+        and "deletion" in (m.subject or "").lower()
+    )
+    assert "this was not me" in del_sec_email.body.lower()

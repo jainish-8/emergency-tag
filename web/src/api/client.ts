@@ -18,6 +18,16 @@ export type ConsentCreate = components["schemas"]["ConsentCreate"];
 export type ConsentResponse = components["schemas"]["ConsentResponse"];
 export type AccountExportResponse = components["schemas"]["AccountExportResponse"];
 
+export interface SessionResponse {
+  id: string;
+  device: string;
+  rough_location: string | null;
+  created_at: string;
+  last_active_at: string;
+  expires_at: string;
+  is_current: boolean;
+}
+
 const DEFAULT_API_BASE_URL =
   typeof window !== "undefined" &&
   window.location.hostname === "localhost" &&
@@ -95,6 +105,15 @@ export const api = {
     }),
   logout: () =>
     request<{ message: string }>("/api/auth/logout", {
+      method: "POST",
+    }),
+  listSessions: () => request<SessionResponse[]>("/api/auth/sessions"),
+  revokeSession: (sessionId: string) =>
+    request<{ message: string }>(`/api/auth/sessions/${encodeURIComponent(sessionId)}`, {
+      method: "DELETE",
+    }),
+  revokeAllSessions: () =>
+    request<{ message: string; revoked_count: number }>("/api/auth/sessions/revoke-all", {
       method: "POST",
     }),
 

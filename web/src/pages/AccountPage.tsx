@@ -1,19 +1,73 @@
-import { Download, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Download, Laptop, LogOut, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { api, ApiError } from "../api/client";
+import { api, ApiError, type SessionResponse } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 
 export function AccountPage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
+  const [sessions, setSessions] = useState<SessionResponse[]>([]);
+  const [loadingSessions, setLoadingSessions] = useState(true);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [revokingAll, setRevokingAll] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  const loadSessions = useCallback(async () => {
+    setLoadingSessions(true);
+    try {
+      const data = await api.listSessions();
+      setSessions(data);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Could not load active sessions.");
+    } finally {
+      setLoadingSessions(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadSessions();
+  }, [loadSessions]);
+
+  async function handleRevokeSession(session: SessionResponse) {
+    setError(null);
+    setMessage(null);
+    setRevokingId(session.id);
+    try {
+      await api.revokeSession(session.id);
+      if (session.is_current) {
+        await logout();
+        navigate("/login");
+        return;
+      }
+      setSessions((prev) => prev.filter((item) => item.id !== session.id));
+      setMessage("Session signed out.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Could not revoke session.");
+    } finally {
+      setRevokingId(null);
+    }
+  }
+
+  async function handleSignOutEverywhere() {
+    setError(null);
+    setMessage(null);
+    setRevokingAll(true);
+    try {
+      await api.revokeAllSessions();
+      await logout();
+      navigate("/login");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Could not sign out everywhere.");
+      setRevokingAll(false);
+    }
+  }
 
   async function handleExport() {
     setError(null);
@@ -72,6 +126,68 @@ export function AccountPage() {
           {message}
         </div>
       )}
+
+      <div className="surface-card rounded-xl p-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h2 className="text-base font-medium text-[#ededef]">Active sessions</h2>
+            <p className="mt-1 text-xs leading-5 text-[#a1a1aa]">
+              Review devices signed in to your account and cut off any lost or unrecognized device.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={revokingAll || loadingSessions}
+            onClick={handleSignOutEverywhere}
+            className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-white/[0.12] bg-[#16171a] px-3.5 text-xs font-medium text-[#ededef] transition-colors duration-150 hover:border-white/[0.24] hover:bg-[#1f2126] active:scale-[0.98] disabled:opacity-50"
+          >
+            <LogOut className="h-4 w-4 text-[#a1a1aa]" strokeWidth={1.5} />
+            <span>{revokingAll ? "Signing out..." : "Sign out everywhere"}</span>
+          </button>
+        </div>
+
+        <div className="mt-4 space-y-2.5">
+          {loadingSessions ? (
+            <p className="text-xs text-[#71717a]">Loading active sessions...</p>
+          ) : sessions.length === 0 ? (
+            <p className="text-xs text-[#71717a]">No active sessions found.</p>
+          ) : (
+            sessions.map((session) => (
+              <div
+                key={session.id}
+                className="flex flex-col gap-3 rounded-lg border border-white/[0.08] bg-[#111214]/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="flex items-start gap-3">
+                  <Laptop className="mt-0.5 h-4 w-4 shrink-0 text-[#71717a]" strokeWidth={1.5} />
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium text-[#ededef]">{session.device}</span>
+                      {session.is_current && (
+                        <span className="rounded-md border border-[#4cc38a]/35 bg-[#4cc38a]/10 px-2 py-0.5 text-[11px] font-medium text-[#86efac]">
+                          This device
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-xs text-[#71717a]">
+                      {session.rough_location || "Approximate location unavailable"} · Last active{" "}
+                      {new Date(session.last_active_at).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={revokingId === session.id || revokingAll}
+                  onClick={() => handleRevokeSession(session)}
+                  className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#16171a] px-3 text-xs font-medium text-[#a1a1aa] transition-colors duration-150 hover:border-[#e5484d]/40 hover:text-[#fca5a5] disabled:opacity-50"
+                >
+                  {revokingId === session.id ? "Revoking..." : "Revoke"}
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
 
       <div className="surface-card rounded-xl p-6">
         <h2 className="text-base font-medium text-[#ededef]">Export data (DPDP Act)</h2>

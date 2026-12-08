@@ -26,6 +26,7 @@ from app.schemas import (
     UserResponse,
 )
 from app.security import hash_ip
+from app.services.notifications import notify_owner_security_event
 
 router = APIRouter(prefix="/api", tags=["account"])
 
@@ -95,6 +96,12 @@ def export_account_data(
         target_id=str(current_user.id),
     )
     db.commit()
+    notify_owner_security_event(
+        user_id=current_user.id,
+        to_email=current_user.email,
+        subject="Account data export",
+        summary="A JSON export of your account data was generated.",
+    )
 
     return AccountExportResponse(
         exported_at=datetime.now(UTC),
@@ -153,6 +160,15 @@ def delete_account(
         target_id=str(current_user.id),
     )
     db.commit()
+    notify_owner_security_event(
+        user_id=current_user.id,
+        to_email=current_user.email,
+        subject="Account deletion requested",
+        summary=(
+            "Account deletion was requested. All active sessions and QR tags "
+            "have been disabled."
+        ),
+    )
 
     settings = get_settings()
     response.delete_cookie(key=settings.SESSION_COOKIE_NAME, path="/")

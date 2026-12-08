@@ -98,6 +98,45 @@ def test_beacon_succeeds_from_alternate_origin_and_queues_alerts(client, db, mak
     assert db.scalar(select(func.count()).select_from(Alert)) == 2
 
 
+def test_beacon_succeeds_from_null_origin_and_with_non_owner_cookie(client, db, make_tag):
+    from tests.conftest import authenticate_client
+
+    _, token = make_tag()
+
+    # Origin: null (e.g. sandboxed iframe / QR webview) still queues alerts
+    null_resp = client.post(
+        f"/t/{token}/scan",
+        headers={"Origin": "null", "User-Agent": BROWSER_UA},
+    )
+    assert null_resp.status_code == 204
+    assert db.scalar(select(func.count()).select_from(ScanEvent)) == 1
+    assert db.scalar(select(func.count()).select_from(Alert)) == 2
+
+    # Even with a non-owner session cookie and no Origin/Referer, scan endpoint stays exempt
+    authenticate_client(client, "bystander-logged-in@example.com")
+    tag2, token2 = make_tag()
+    assert tag2 is not None
+    from fastapi.testclient import TestClient
+
+    bare_with_cookie = TestClient(client.app, cookies=client.cookies)
+    cookie_resp = bare_with_cookie.post(
+        f"/t/{token2}/scan",
+        headers={"User-Agent": BROWSER_UA},
+    )
+    assert cookie_resp.status_code == 204
+    assert db.scalar(select(func.count()).select_from(ScanEvent)) == 2
+    assert db.scalar(select(func.count()).select_from(Alert)) == 4
+
+    # Non-scan API endpoints with the same session cookie still enforce Origin/Referer
+    assert (
+        bare_with_cookie.post(
+            "/api/profiles",
+            json={"display_first_name": "X", "age_band": "18-30"},
+        ).status_code
+        == 403
+    )
+
+
 def test_viewing_the_page_alone_does_not_alert(client, db, make_tag):
     """Only the beacon (real browser executing JS) or the no-JS pixel triggers alerts."""
     _, token = make_tag()

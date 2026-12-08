@@ -1,0 +1,15 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow documented local dev/test placeholder keys only"
+paths = [
+  '''backend/\.env\.example''',
+  '''backend/tests/.*''',
+]
+regexes = [
+  '''MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=''',
+  '''dev-only-change-me-.*''',
+  '''resq_dev_password''',
+  '''test-secret-key-at-least-32-bytes-long''',
+]

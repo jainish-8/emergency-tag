@@ -8,6 +8,8 @@ from typing import Any, Protocol
 import httpx
 
 from app.config import get_settings
+from app.redaction import redact_secrets
+from app.security import sign_payload
 
 logger = logging.getLogger("resq.notifications")
 
@@ -66,14 +68,25 @@ def _record_console_message(
         )
     )
     if subject:
-        logger.info("%s [console] -> %s | %s | %s", channel.upper(), recipient, subject, body)
+        logger.info(
+            "%s [console] -> %s | %s | id=%s",
+            channel.upper(),
+            redact_secrets(recipient),
+            redact_secrets(subject),
+            msg_id,
+        )
         if get_settings().ENV == "development":
             print(
                 f"\n[DEV {channel.upper()}] To: {recipient}\nSubject: {subject}\n{body}\n",
                 flush=True,
             )
     else:
-        logger.info("%s [console] -> %s | %s", channel.upper(), recipient, body)
+        logger.info(
+            "%s [console] -> %s | id=%s",
+            channel.upper(),
+            redact_secrets(recipient),
+            msg_id,
+        )
         if get_settings().ENV == "development":
             print(f"\n[DEV {channel.upper()}] To: {recipient}\n{body}\n", flush=True)
     return DeliveryResult(ok=True, provider_message_id=msg_id)
@@ -97,7 +110,8 @@ def _post_http_delivery(
         with httpx.Client(timeout=10.0) as client:
             resp = client.post(url, json=payload, headers=headers)
     except httpx.HTTPError as exc:
-        return DeliveryResult(ok=False, error=f"{channel} HTTP error: {exc}"[:500])
+        err = redact_secrets(str(exc))
+        return DeliveryResult(ok=False, error=f"{channel} HTTP error: {err}"[:500])
 
     if 200 <= resp.status_code < 300:
         msg_id: str | None = None
@@ -124,6 +138,9 @@ class ConsoleSmsProvider:
     """Development/test SMS provider that logs and records messages locally."""
 
     def send_sms(self, to_phone: str, body: str) -> DeliveryResult:
+        if get_settings().SMS_KILL_SWITCH:
+            logger.warning("Global SMS kill switch enabled; blocking SMS send")
+            return DeliveryResult(ok=False, error="SMS delivery disabled by global kill switch")
         return _record_console_message("sms", to_phone, body)
 
 
@@ -149,6 +166,9 @@ class HttpSmsProvider:
         self.api_key = api_key
 
     def send_sms(self, to_phone: str, body: str) -> DeliveryResult:
+        if get_settings().SMS_KILL_SWITCH:
+            logger.warning("Global SMS kill switch enabled; blocking SMS send")
+            return DeliveryResult(ok=False, error="SMS delivery disabled by global kill switch")
         return _post_http_delivery(
             self.url,
             self.api_key,
@@ -242,7 +262,9 @@ class SmtpEmailProvider:
                 provider_message_id=f"smtp-{uuid.uuid4().hex[:12]}",
             )
         except (smtplib.SMTPException, OSError) as exc:
-            return DeliveryResult(ok=False, error=f"smtp error: {exc}"[:500])
+            return DeliveryResult(
+                ok=False, error=f"smtp error: {redact_secrets(str(exc))}"[:500]
+            )
 
 
 def get_sms_provider() -> SmsProvider:
@@ -343,6 +365,9 @@ def send_scan_alert(
     )
     normalized = channel.lower()
     if normalized == "sms":
+        if get_settings().SMS_KILL_SWITCH:
+            logger.warning("Global SMS kill switch enabled; blocking scan alert SMS")
+            return DeliveryResult(ok=False, error="SMS delivery disabled by global kill switch")
         return get_sms_provider().send_sms(to_phone=recipient, body=body)
     if normalized == "whatsapp":
         return get_whatsapp_provider().send_whatsapp(to_phone=recipient, body=body)
@@ -391,3 +416,73 @@ def send_contact_verification_notice(
             f"If you do not want to be listed, opt out anytime: {opt_out_url}\n"
         )
         get_email_provider().send_email(to_email=email, subject=subject, body=email_body)
+
+
+def send_security_notification_email(
+    *,
+    to_email: str,
+    subject: str,
+    summary: str,
+    revoke_all_token: str,
+    details: str | None = None,
+) -> DeliveryResult:
+    """Send a security alert email to the account owner with a 'This was not me' link."""
+    settings = get_settings()
+    revoke_url = f"{settings.PUBLIC_BASE_URL}/api/auth/security/revoke-all?token={revoke_all_token}"
+    detail_line = f"\nDetails: {details}\n" if details else "\n"
+    body = (
+        f"{summary}\n"
+        f"{detail_line}\n"
+        f"If you recognize this activity, no action is needed.\n"
+        f"This was not me (sign out all active sessions immediately):\n"
+        f"{revoke_url}\n"
+    )
+    return get_email_provider().send_email(
+        to_email=to_email,
+        subject=f"{settings.APP_NAME} security alert: {subject}",
+        body=body,
+    )
+
+
+def notify_owner_security_event(
+    *,
+    user_id: Any,
+    to_email: str,
+    subject: str,
+    summary: str,
+    details: str | None = None,
+) -> None:
+    """Send an owner security notification email containing a 'This was not me' link."""
+    try:
+        revoke_token = sign_payload(
+            {"purpose": "security_revoke_all", "user_id": str(user_id)},
+            expires_in_seconds=7 * 86400,
+        )
+        result = send_security_notification_email(
+            to_email=to_email,
+            subject=subject,
+            summary=summary,
+            revoke_all_token=revoke_token,
+            details=details,
+        )
+        if not result.ok:
+            logger.error(
+                "Security email delivery failed for %s: %s",
+                redact_secrets(to_email),
+                redact_secrets(result.error or ""),
+            )
+    except Exception:
+        logger.exception("Unexpected error sending security email to %s", redact_secrets(to_email))
+
+
+def send_ops_alarm_email(*, subject: str, body: str) -> list[DeliveryResult]:
+    """Send an operational alarm email to OPS_ALERT_EMAIL or ADMIN_EMAILS if configured."""
+    settings = get_settings()
+    recipients: list[str] = []
+    if settings.OPS_ALERT_EMAIL.strip():
+        recipients.append(settings.OPS_ALERT_EMAIL.strip().lower())
+    for admin_email in sorted(settings.admin_email_set):
+        if admin_email not in recipients:
+            recipients.append(admin_email)
+    provider = get_email_provider()
+    return [provider.send_email(to_email=r, subject=subject, body=body) for r in recipients]

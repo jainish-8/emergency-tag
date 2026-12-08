@@ -11,12 +11,18 @@ import threading
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
+from app.config import get_settings
 from app.db import SessionLocal
-from app.models import AlertDelivery, ScanEvent, Tag
-from app.services.notifications import DeliveryResult, send_scan_alert
+from app.models import AlertDelivery, AuditLog, ScanEvent, Tag
+from app.redaction import configure_redacting_logging, redact_secrets
+from app.services.notifications import (
+    DeliveryResult,
+    send_ops_alarm_email,
+    send_scan_alert,
+)
 
 logger = logging.getLogger("resq.alert_worker")
 
@@ -36,6 +42,7 @@ def build_claim_query(now: datetime, *, batch_size: int = CLAIM_BATCH_SIZE):
         select(AlertDelivery)
         .where(
             AlertDelivery.status.in_(CLAIMABLE_STATUSES),
+            AlertDelivery.sent_at.is_(None),
             AlertDelivery.attempt_count < MAX_ATTEMPTS,
             or_(
                 AlertDelivery.next_attempt_at.is_(None),
@@ -75,8 +82,120 @@ def _mark_permanent_failure(db: Session, alert: AlertDelivery, reason: str) -> N
     alert.status = "failed"
     alert.attempt_count = MAX_ATTEMPTS
     alert.next_attempt_at = None
-    alert.last_error = reason[:500]
+    alert.last_error = redact_secrets(reason)[:500]
     db.commit()
+
+
+def _emit_sms_spend_alarm(
+    db: Session,
+    *,
+    action: str,
+    day_key: str,
+    current_spend: float,
+    cap: float,
+    subject: str,
+    body: str,
+) -> None:
+    day_start = datetime.strptime(day_key, "%Y-%m-%d").replace(tzinfo=UTC)
+    already_logged = db.scalar(
+        select(AuditLog.id).where(
+            AuditLog.action == action,
+            AuditLog.created_at >= day_start,
+        )
+    )
+    if already_logged is not None:
+        return
+
+    db.add(
+        AuditLog(
+            actor_user_id=None,
+            action=action,
+            target_type="sms_budget",
+            target_id=day_key,
+            metadata_json={"spend": round(current_spend, 4), "cap": round(cap, 4)},
+        )
+    )
+    db.commit()
+    try:
+        send_ops_alarm_email(subject=subject, body=body)
+    except Exception:
+        logger.exception("Failed to send SMS spend alarm email for %s", day_key)
+
+
+def _check_sms_controls(db: Session, alert: AlertDelivery, now: datetime) -> str | None:
+    """Enforce global SMS kill switch and daily spend cap. Returns error reason if blocked."""
+    settings = get_settings()
+    if settings.SMS_KILL_SWITCH:
+        logger.warning("Global SMS kill switch enabled; skipping SMS alert %s", alert.id)
+        return "SMS delivery disabled by global kill switch"
+
+    cap = settings.DAILY_SMS_SPEND_CAP
+    cost = settings.SMS_COST_PER_MESSAGE
+    if cap < 0 or cost <= 0:
+        return None
+
+    utc_now = now.astimezone(UTC) if now.tzinfo else now.replace(tzinfo=UTC)
+    day_start = utc_now.replace(hour=0, minute=0, second=0, microsecond=0)
+    day_key = day_start.strftime("%Y-%m-%d")
+
+    sent_today = (
+        db.scalar(
+            select(func.count())
+            .select_from(AlertDelivery)
+            .where(
+                AlertDelivery.channel == "sms",
+                AlertDelivery.status == "sent",
+                AlertDelivery.sent_at >= day_start,
+            )
+        )
+        or 0
+    )
+    current_spend = sent_today * cost
+    projected_spend = (sent_today + 1) * cost
+
+    if projected_spend > cap:
+        logger.critical(
+            "Daily SMS spend cap reached (spend=%.2f, cap=%.2f) for %s; blocking alert %s",
+            current_spend,
+            cap,
+            day_key,
+            alert.id,
+        )
+        _emit_sms_spend_alarm(
+            db,
+            action="ops.sms_spend_cap_reached",
+            day_key=day_key,
+            current_spend=current_spend,
+            cap=cap,
+            subject=f"[{settings.APP_NAME}] ALARM: Daily SMS spending cap reached",
+            body=(
+                f"Daily SMS spend has reached {current_spend:.2f} (cap: {cap:.2f}) on {day_key}. "
+                f"Further SMS deliveries are blocked."
+            ),
+        )
+        return "Daily SMS spending cap reached"
+
+    threshold = cap * settings.SMS_SPEND_ALARM_THRESHOLD
+    if cap > 0 and projected_spend >= threshold:
+        logger.warning(
+            "Daily SMS spend reached %.0f%% threshold (projected=%.2f, cap=%.2f) on %s",
+            settings.SMS_SPEND_ALARM_THRESHOLD * 100,
+            projected_spend,
+            cap,
+            day_key,
+        )
+        _emit_sms_spend_alarm(
+            db,
+            action="ops.sms_spend_warning",
+            day_key=day_key,
+            current_spend=projected_spend,
+            cap=cap,
+            subject=f"[{settings.APP_NAME}] WARNING: Daily SMS spend at 80% of cap",
+            body=(
+                f"Daily SMS spend reached {projected_spend:.2f} of {cap:.2f} cap on {day_key}."
+            ),
+        )
+    return None
 
 
 def _deliver_claimed_alert(
@@ -95,7 +214,7 @@ def _deliver_claimed_alert(
         )
         .where(AlertDelivery.id == alert_id)
     )
-    if alert is None:
+    if alert is None or alert.status == "sent" or alert.sent_at is not None:
         return
 
     contact = alert.contact
@@ -109,6 +228,13 @@ def _deliver_claimed_alert(
     if not recipient or not isinstance(raw_alert_token, str) or not raw_alert_token:
         _mark_permanent_failure(db, alert, "Missing recipient or alert token")
         return
+
+    current_time = now or datetime.now(UTC)
+    if alert.channel == "sms":
+        blocked_reason = _check_sms_controls(db, alert, current_time)
+        if blocked_reason is not None:
+            _mark_permanent_failure(db, alert, blocked_reason)
+            return
 
     scan_event = alert.scan_event
     profile = scan_event.tag.profile if scan_event and scan_event.tag else None
@@ -129,7 +255,7 @@ def _deliver_claimed_alert(
         )
     except Exception as exc:
         logger.exception("Alert %s delivery raised an exception", alert.id)
-        result = DeliveryResult(ok=False, error=str(exc))
+        result = DeliveryResult(ok=False, error=redact_secrets(str(exc)))
 
     finish_time = now or datetime.now(UTC)
     if result.ok:
@@ -143,7 +269,7 @@ def _deliver_claimed_alert(
         new_attempts = prior_attempts + 1
         alert.status = "failed"
         alert.attempt_count = new_attempts
-        alert.last_error = (result.error or "Delivery failed")[:500]
+        alert.last_error = redact_secrets(result.error or "Delivery failed")[:500]
         if new_attempts < MAX_ATTEMPTS:
             backoff_seconds = compute_backoff_seconds(prior_attempts)
             alert.next_attempt_at = finish_time + timedelta(seconds=backoff_seconds)
@@ -207,6 +333,7 @@ def main(argv: list[str] | None = None) -> None:
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    configure_redacting_logging()
     run_worker_loop(poll_interval_seconds=args.poll_interval, once=args.once)
 
 

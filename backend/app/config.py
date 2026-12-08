@@ -40,8 +40,10 @@ class Settings(BaseSettings):
     # rotating SECRET_KEY breaks all printed QR stickers, and rotating HASH_SALT
     # invalidates all stored token/session/IP hashes.
     SECRET_KEY: str = _DEV_SECRET_KEY
-    # 32-byte URL-safe base64 key for Fernet
+    # 32-byte URL-safe base64 key (or comma-separated list for MultiFernet rotation:
+    # first key encrypts, all keys decrypt)
     DATA_ENCRYPTION_KEY: str = _DEV_DATA_ENCRYPTION_KEY
+    DATA_ENCRYPTION_KEYS: str = ""
     HASH_SALT: str = _DEV_HASH_SALT
 
     # Auth & sessions
@@ -92,9 +94,19 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("ALERT_ONLY_VERIFIED", "alert_only_verified"),
     )
     MONTHLY_SMS_CAP: int = 1000
+    SMS_KILL_SWITCH: bool = False
+    SMS_COST_PER_MESSAGE: float = 0.25
+    DAILY_SMS_SPEND_CAP: float = 250.0
+    SMS_SPEND_ALARM_THRESHOLD: float = 0.8
+    OPS_ALERT_EMAIL: str = ""
 
     # Comma-separated admin emails
     ADMIN_EMAILS: str = ""
+
+    @property
+    def encryption_keys(self) -> list[str]:
+        raw = self.DATA_ENCRYPTION_KEYS.strip() or self.DATA_ENCRYPTION_KEY.strip()
+        return [item.strip() for item in raw.split(",") if item.strip()]
 
     @field_validator("PUBLIC_BASE_URL", "FRONTEND_URL")
     @classmethod
@@ -116,14 +128,16 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "HASH_SALT must be set to a unique >=16-char value in staging/production"
                 )
-            if not self.DATA_ENCRYPTION_KEY or self.DATA_ENCRYPTION_KEY == _DEV_DATA_ENCRYPTION_KEY:
+            keys = self.encryption_keys
+            if not keys or any(k == _DEV_DATA_ENCRYPTION_KEY for k in keys):
                 raise ValueError(
-                    "DATA_ENCRYPTION_KEY must be set to a unique Fernet key in staging/production"
+                    "DATA_ENCRYPTION_KEY must be set to unique Fernet key(s) in staging/production"
                 )
-            try:
-                Fernet(self.DATA_ENCRYPTION_KEY.encode("utf-8"))
-            except Exception as exc:
-                raise ValueError("DATA_ENCRYPTION_KEY must be a valid Fernet key") from exc
+            for key in keys:
+                try:
+                    Fernet(key.encode("utf-8"))
+                except Exception as exc:
+                    raise ValueError("DATA_ENCRYPTION_KEY must contain valid Fernet keys") from exc
         return self
 
     @property

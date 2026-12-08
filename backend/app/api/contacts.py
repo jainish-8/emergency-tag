@@ -20,7 +20,10 @@ from app.schemas import (
     default_channels_for_endpoints,
 )
 from app.security import generate_random_token, hash_secret
-from app.services.notifications import send_contact_verification_notice
+from app.services.notifications import (
+    notify_owner_security_event,
+    send_contact_verification_notice,
+)
 
 router = APIRouter(prefix="/api", tags=["contacts"])
 
@@ -118,6 +121,15 @@ def create_contact(
         phone=contact.phone,
         email=contact.email,
     )
+    notify_owner_security_event(
+        user_id=current_user.id,
+        to_email=current_user.email,
+        subject="Emergency contact added",
+        summary=(
+            f"Emergency contact '{contact.name}' was added to "
+            f"{profile.display_first_name}'s profile."
+        ),
+    )
     return contact
 
 
@@ -213,6 +225,15 @@ def update_contact(
             phone=contact.phone,
             email=contact.email,
         )
+    notify_owner_security_event(
+        user_id=current_user.id,
+        to_email=current_user.email,
+        subject="Emergency contact updated",
+        summary=(
+            f"Emergency contact '{contact.name}' was updated on "
+            f"{profile.display_first_name}'s profile."
+        ),
+    )
     return contact
 
 
@@ -248,7 +269,9 @@ def delete_contact(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> None:
-    contact, _ = _get_owned_contact(db, contact_id, current_user)
+    contact, profile = _get_owned_contact(db, contact_id, current_user)
+    contact_name = contact.name
+    profile_name = profile.display_first_name
     record_audit_log(
         db,
         actor_user_id=current_user.id,
@@ -258,6 +281,15 @@ def delete_contact(
     )
     db.delete(contact)
     db.commit()
+    notify_owner_security_event(
+        user_id=current_user.id,
+        to_email=current_user.email,
+        subject="Emergency contact removed",
+        summary=(
+            f"Emergency contact '{contact_name}' was removed from "
+            f"{profile_name}'s profile."
+        ),
+    )
 
 
 def _confirm_headers(nonce: str) -> dict[str, str]:

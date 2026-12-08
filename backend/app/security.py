@@ -7,7 +7,7 @@ import secrets
 import time
 from typing import Any
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 
 from app.config import get_settings
 
@@ -56,31 +56,60 @@ def hash_ip(ip_address: str | None, extra_salt: str | None = None) -> str | None
     return hash_secret(normalized)
 
 
-def _get_fernet(key: str | None = None) -> Fernet:
-    raw_key = key or get_settings().DATA_ENCRYPTION_KEY
-    return Fernet(raw_key.encode("utf-8"))
+def _resolve_keys(key: str | list[str] | None = None) -> list[str]:
+    if key is None:
+        keys = get_settings().encryption_keys
+    elif isinstance(key, str):
+        keys = [item.strip() for item in key.split(",") if item.strip()]
+    else:
+        keys = [item.strip() for item in key if item.strip()]
+    if not keys:
+        raise ValueError("No encryption key configured")
+    return keys
 
 
-def encrypt_text(plaintext: str, key: str | None = None) -> str:
-    """Encrypt UTF-8 plaintext using authenticated Fernet encryption."""
+def _get_fernet(key: str | list[str] | None = None) -> MultiFernet:
+    return MultiFernet([Fernet(k.encode("utf-8")) for k in _resolve_keys(key)])
+
+
+def encrypt_text(plaintext: str, key: str | list[str] | None = None) -> str:
+    """Encrypt UTF-8 plaintext using MultiFernet (primary key encrypts)."""
     return _get_fernet(key).encrypt(plaintext.encode("utf-8")).decode("utf-8")
 
 
-def decrypt_text(ciphertext: str, key: str | None = None) -> str:
-    """Decrypt Fernet ciphertext back into UTF-8 plaintext."""
+def decrypt_text(ciphertext: str, key: str | list[str] | None = None) -> str:
+    """Decrypt MultiFernet ciphertext using any configured key."""
     try:
         return _get_fernet(key).decrypt(ciphertext.encode("utf-8")).decode("utf-8")
     except InvalidToken as exc:
         raise ValueError("Invalid encrypted payload or encryption key") from exc
 
 
-def encrypt_json(data: dict[str, Any], key: str | None = None) -> str:
+def can_decrypt_with_primary(ciphertext: str, key: str | list[str] | None = None) -> bool:
+    """Return True if ciphertext is already encrypted with the first/primary Fernet key."""
+    primary_key = _resolve_keys(key)[0]
+    try:
+        Fernet(primary_key.encode("utf-8")).decrypt(ciphertext.encode("utf-8"))
+        return True
+    except InvalidToken:
+        return False
+
+
+def rotate_ciphertext(ciphertext: str, key: str | list[str] | None = None) -> str:
+    """Re-encrypt ciphertext onto the primary Fernet key using MultiFernet.rotate."""
+    try:
+        return _get_fernet(key).rotate(ciphertext.encode("utf-8")).decode("utf-8")
+    except InvalidToken as exc:
+        raise ValueError("Invalid encrypted payload or encryption key") from exc
+
+
+def encrypt_json(data: dict[str, Any], key: str | list[str] | None = None) -> str:
     """Serialize a dictionary to compact JSON and encrypt it."""
     serialized = json.dumps(data, separators=(",", ":"), ensure_ascii=False)
     return encrypt_text(serialized, key=key)
 
 
-def decrypt_json(ciphertext: str, key: str | None = None) -> dict[str, Any]:
+def decrypt_json(ciphertext: str, key: str | list[str] | None = None) -> dict[str, Any]:
     """Decrypt and parse JSON payload back into a dictionary."""
     raw = decrypt_text(ciphertext, key=key)
     parsed = json.loads(raw)
