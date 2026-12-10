@@ -5,6 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
+from app.errors import ErrorCode
 from app.models import (
     ALLOWED_ALERT_CHANNELS,
     ALLOWED_PUBLIC_FIELDS,
@@ -115,6 +116,16 @@ class UserResponse(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class ErrorResponse(BaseModel):
+    error_code: ErrorCode
+    detail: str | list[dict[str, Any]]
+
+
+class ReadyResponse(BaseModel):
+    status: str
+    checks: dict[str, str]
 
 
 class SessionResponse(BaseModel):

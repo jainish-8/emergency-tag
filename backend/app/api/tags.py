@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -8,6 +8,7 @@ from app.api.profiles import get_owned_profile
 from app.config import get_settings
 from app.db import get_db
 from app.deps import get_current_user, record_audit_log
+from app.errors import AppError, ErrorCode
 from app.models import Profile, Tag, User
 from app.schemas import TagCreate, TagResponse, TagUpdate
 from app.security import derive_token, hash_token
@@ -46,8 +47,9 @@ def _get_owned_tag(db: Session, tag_id: uuid.UUID, user: User) -> Tag:
         .where(Tag.id == tag_id, Profile.user_id == user.id)
     )
     if tag is None:
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_404_NOT_FOUND,
+            error_code=ErrorCode.TAG_NOT_FOUND,
             detail="Tag not found",
         )
     return tag
@@ -120,8 +122,9 @@ def update_tag(
         tag.daily_alert_cap = payload.daily_alert_cap
     if payload.status is not None:
         if tag.status == "revoked" and payload.status != "revoked":
-            raise HTTPException(
+            raise AppError(
                 status_code=status.HTTP_400_BAD_REQUEST,
+                error_code=ErrorCode.TAG_REVOKED,
                 detail="Revoked tags cannot be resumed or paused; regenerate to issue a new token",
             )
         tag.status = payload.status
@@ -145,8 +148,9 @@ def pause_tag(
 ) -> TagResponse:
     tag = _get_owned_tag(db, tag_id, current_user)
     if tag.status == "revoked":
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_400_BAD_REQUEST,
+            error_code=ErrorCode.TAG_REVOKED,
             detail="Revoked tags cannot be paused; regenerate to issue a new token",
         )
     tag.status = "paused"
@@ -170,8 +174,9 @@ def resume_tag(
 ) -> TagResponse:
     tag = _get_owned_tag(db, tag_id, current_user)
     if tag.status == "revoked":
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_400_BAD_REQUEST,
+            error_code=ErrorCode.TAG_REVOKED,
             detail="Revoked tags cannot be resumed; regenerate to issue a new token",
         )
     tag.status = "active"
@@ -238,8 +243,9 @@ def download_tag_qr_svg(
 ) -> Response:
     tag = _get_owned_tag(db, tag_id, current_user)
     if tag.status == "revoked":
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_400_BAD_REQUEST,
+            error_code=ErrorCode.TAG_REVOKED,
             detail="Cannot download QR for a revoked tag; regenerate first",
         )
     svg = make_qr_svg(tag_url(str(tag.id), tag.token_version))
@@ -258,8 +264,9 @@ def download_tag_sticker_pdf(
 ) -> Response:
     tag = _get_owned_tag(db, tag_id, current_user)
     if tag.status == "revoked":
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_400_BAD_REQUEST,
+            error_code=ErrorCode.TAG_REVOKED,
             detail="Cannot download sticker PDF for a revoked tag; regenerate first",
         )
     pdf = make_sticker_pdf(

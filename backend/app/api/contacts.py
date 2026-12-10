@@ -3,7 +3,7 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.api.profiles import get_owned_profile
 from app.db import get_db
 from app.deps import get_current_user, record_audit_log
+from app.errors import AppError, ErrorCode
 from app.models import DEFAULT_ALERT_CHANNELS, EmergencyContact, Profile, User
 from app.schemas import (
     ContactCreate,
@@ -42,8 +43,9 @@ def _get_owned_contact(
         .where(EmergencyContact.id == contact_id, Profile.user_id == user.id)
     ).first()
     if row is None:
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_404_NOT_FOUND,
+            error_code=ErrorCode.CONTACT_NOT_FOUND,
             detail="Emergency contact not found",
         )
     return row[0], row[1]
@@ -83,8 +85,9 @@ def create_contact(
         .where(EmergencyContact.profile_id == profile_id)
     )
     if existing_count is not None and existing_count >= MAX_CONTACTS_PER_PROFILE:
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_400_BAD_REQUEST,
+            error_code=ErrorCode.CONTACT_LIMIT_REACHED,
             detail=f"At most {MAX_CONTACTS_PER_PROFILE} emergency contacts are allowed per profile",
         )
 
@@ -148,8 +151,9 @@ def update_contact(
         else (None if "email" in payload.model_fields_set else contact.email)
     )
     if not new_phone and not new_email:
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            error_code=ErrorCode.CONTACT_ENDPOINT_REQUIRED,
             detail="At least one of phone or email is required",
         )
 
@@ -162,13 +166,15 @@ def update_contact(
     )
     if payload.alert_channels is not None:
         if any(ch in ("sms", "whatsapp") for ch in candidate_channels) and not new_phone:
-            raise HTTPException(
+            raise AppError(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                error_code=ErrorCode.CONTACT_PHONE_REQUIRED,
                 detail="Phone number is required for SMS or WhatsApp alerts",
             )
         if "email" in candidate_channels and not new_email:
-            raise HTTPException(
+            raise AppError(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                error_code=ErrorCode.CONTACT_EMAIL_REQUIRED,
                 detail="Email address is required for Email alerts",
             )
     elif destination_changed:
@@ -190,8 +196,9 @@ def update_contact(
         contact.alert_channels = candidate_channels
     if payload.show_number_on_page is not None:
         if payload.show_number_on_page and contact.opted_out:
-            raise HTTPException(
+            raise AppError(
                 status_code=status.HTTP_400_BAD_REQUEST,
+                error_code=ErrorCode.CONTACT_SHOW_NUMBER_OPTED_OUT,
                 detail="Cannot display number for a contact who opted out",
             )
         contact.show_number_on_page = payload.show_number_on_page
@@ -245,8 +252,9 @@ def resend_contact_verification(
 ) -> dict[str, str]:
     contact, profile = _get_owned_contact(db, contact_id, current_user)
     if contact.opted_out:
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_400_BAD_REQUEST,
+            error_code=ErrorCode.CONTACT_OPTED_OUT,
             detail="Contact has opted out",
         )
     raw_verify_token = generate_random_token(24)
@@ -333,8 +341,9 @@ def verify_contact(token: str, db: Session = Depends(get_db)) -> dict[str, str]:
         )
     )
     if contact is None:
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_404_NOT_FOUND,
+            error_code=ErrorCode.INVALID_VERIFICATION_TOKEN,
             detail="Invalid verification token",
         )
     contact.verified_at = datetime.now(UTC)
@@ -378,8 +387,9 @@ def opt_out_contact(token: str, db: Session = Depends(get_db)) -> dict[str, str]
         )
     )
     if contact is None:
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_404_NOT_FOUND,
+            error_code=ErrorCode.INVALID_OPT_OUT_TOKEN,
             detail="Invalid opt-out token",
         )
     now = datetime.now(UTC)

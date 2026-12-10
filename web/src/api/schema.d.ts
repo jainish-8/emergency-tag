@@ -4,17 +4,136 @@
  */
 
 export interface paths {
-    "/health": {
+    "/a/{alert_token}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Health */
-        get: operations["health_health_get"];
+        /** View Family Alert */
+        get: operations["view_family_alert_a__alert_token__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/a/{alert_token}/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acknowledge Family Alert */
+        post: operations["acknowledge_family_alert_a__alert_token__ack_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Account */
+        delete: operations["delete_account_api_account_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Account Data */
+        get: operations["export_account_data_api_account_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/alerts/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Test Alert */
+        post: operations["send_test_alert_api_alerts_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/google/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Google Callback */
+        get: operations["google_callback_api_auth_google_callback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/google/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Google Login */
+        get: operations["google_login_api_auth_google_login_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Logout */
+        post: operations["logout_api_auth_logout_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -32,23 +151,6 @@ export interface paths {
         put?: never;
         /** Request Magic Link */
         post: operations["request_magic_link_api_auth_magic_link_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Verify Otp Code */
-        post: operations["verify_otp_code_api_auth_verify_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -76,40 +178,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/auth/google/login": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Google Login */
-        get: operations["google_login_api_auth_google_login_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/google/callback": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Google Callback */
-        get: operations["google_callback_api_auth_google_callback_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/auth/me": {
         parameters: {
             query?: never;
@@ -127,7 +195,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/auth/logout": {
+    "/api/auth/security/revoke-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Security Revoke All
+         * @description Render confirmation form so email link scanners cannot revoke sessions on GET.
+         */
+        get: operations["preview_security_revoke_all_api_auth_security_revoke_all_get"];
+        put?: never;
+        /** Execute Security Revoke All */
+        post: operations["execute_security_revoke_all_api_auth_security_revoke_all_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Active Sessions */
+        get: operations["list_active_sessions_api_auth_sessions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sessions/revoke-all": {
         parameters: {
             query?: never;
             header?: never;
@@ -136,8 +242,136 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Logout */
-        post: operations["logout_api_auth_logout_post"];
+        /** Sign Out Everywhere */
+        post: operations["sign_out_everywhere_api_auth_sessions_revoke_all_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Single Session */
+        delete: operations["revoke_single_session_api_auth_sessions__session_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify Otp Code */
+        post: operations["verify_otp_code_api_auth_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Consent */
+        post: operations["record_consent_api_consents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/opt-out/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Opt Out Contact
+         * @description Render confirmation button so link previews do not accidentally opt out contacts.
+         */
+        get: operations["preview_opt_out_contact_api_contacts_opt_out__token__get"];
+        put?: never;
+        /** Opt Out Contact */
+        post: operations["opt_out_contact_api_contacts_opt_out__token__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/verify/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Verify Contact
+         * @description Render confirmation button so email/SMS link scanners do not auto-verify on GET.
+         */
+        get: operations["preview_verify_contact_api_contacts_verify__token__get"];
+        put?: never;
+        /** Verify Contact */
+        post: operations["verify_contact_api_contacts_verify__token__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{contact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Contact */
+        put: operations["update_contact_api_contacts__contact_id__put"];
+        post?: never;
+        /** Delete Contact */
+        delete: operations["delete_contact_api_contacts__contact_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{contact_id}/resend-verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resend Contact Verification */
+        post: operations["resend_contact_verification_api_contacts__contact_id__resend_verification_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -181,23 +415,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/profiles/{profile_id}/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Confirm Profile Current */
-        post: operations["confirm_profile_current_api_profiles__profile_id__verify_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/profiles/{profile_id}/contacts": {
         parameters: {
             query?: never;
@@ -216,7 +433,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/contacts/{contact_id}": {
+    "/api/profiles/{profile_id}/verify": {
         parameters: {
             query?: never;
             header?: never;
@@ -224,69 +441,26 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update Contact */
-        put: operations["update_contact_api_contacts__contact_id__put"];
+        put?: never;
+        /** Confirm Profile Current */
+        post: operations["confirm_profile_current_api_profiles__profile_id__verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Scan History */
+        get: operations["list_scan_history_api_scans_get"];
+        put?: never;
         post?: never;
-        /** Delete Contact */
-        delete: operations["delete_contact_api_contacts__contact_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/contacts/{contact_id}/resend-verification": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Resend Contact Verification */
-        post: operations["resend_contact_verification_api_contacts__contact_id__resend_verification_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/contacts/verify/{token}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Preview Verify Contact
-         * @description Render confirmation button so email/SMS link scanners do not auto-verify on GET.
-         */
-        get: operations["preview_verify_contact_api_contacts_verify__token__get"];
-        put?: never;
-        /** Verify Contact */
-        post: operations["verify_contact_api_contacts_verify__token__post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/contacts/opt-out/{token}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Preview Opt Out Contact
-         * @description Render confirmation button so link previews do not accidentally opt out contacts.
-         */
-        get: operations["preview_opt_out_contact_api_contacts_opt_out__token__get"];
-        put?: never;
-        /** Opt Out Contact */
-        post: operations["opt_out_contact_api_contacts_opt_out__token__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -345,6 +519,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tags/{tag_id}/qr.svg": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Tag Qr Svg */
+        get: operations["download_tag_qr_svg_api_tags__tag_id__qr_svg_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tags/{tag_id}/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Regenerate Tag */
+        post: operations["regenerate_tag_api_tags__tag_id__regenerate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tags/{tag_id}/resume": {
         parameters: {
             query?: never;
@@ -379,40 +587,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/tags/{tag_id}/regenerate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Regenerate Tag */
-        post: operations["regenerate_tag_api_tags__tag_id__regenerate_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tags/{tag_id}/qr.svg": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Download Tag Qr Svg */
-        get: operations["download_tag_qr_svg_api_tags__tag_id__qr_svg_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/tags/{tag_id}/sticker.pdf": {
         parameters: {
             query?: never;
@@ -430,15 +604,18 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/scans": {
+    "/health": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List Scan History */
-        get: operations["list_scan_history_api_scans_get"];
+        /**
+         * Health
+         * @description Liveness check: confirms the API process is up and handling HTTP requests.
+         */
+        get: operations["health_health_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -447,69 +624,21 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/alerts/test": {
+    "/ready": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
-        /** Send Test Alert */
-        post: operations["send_test_alert_api_alerts_test_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/consents": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Record Consent */
-        post: operations["record_consent_api_consents_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/account/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Export Account Data */
-        get: operations["export_account_data_api_account_export_get"];
+        /**
+         * Ready
+         * @description Readiness check: confirms database connectivity and schema/Alembic head.
+         */
+        get: operations["ready_ready_get"];
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/account": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Delete Account */
-        delete: operations["delete_account_api_account_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -524,6 +653,23 @@ export interface paths {
         };
         /** View Emergency Tag */
         get: operations["view_emergency_tag_t__token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/t/{token}/p.gif": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scan Pixel */
+        get: operations["scan_pixel_t__token__p_gif_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -549,81 +695,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/t/{token}/p.gif": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Scan Pixel */
-        get: operations["scan_pixel_t__token__p_gif_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/a/{alert_token}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** View Family Alert */
-        get: operations["view_family_alert_a__alert_token__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/a/{alert_token}/ack": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Acknowledge Family Alert */
-        post: operations["acknowledge_family_alert_a__alert_token__ack_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /** AccountExportResponse */
         AccountExportResponse: {
+            /** Consents */
+            consents: components["schemas"]["ConsentResponse"][];
+            /** Contacts */
+            contacts: components["schemas"]["ContactResponse"][];
             /**
              * Exported At
              * Format: date-time
              */
             exported_at: string;
-            user: components["schemas"]["UserResponse"];
             /** Profiles */
             profiles: components["schemas"]["ProfileResponse"][];
-            /** Contacts */
-            contacts: components["schemas"]["ContactResponse"][];
-            /** Tags */
-            tags: components["schemas"]["TagResponse"][];
-            /** Consents */
-            consents: components["schemas"]["ConsentResponse"][];
             /** Scan Events */
             scan_events: {
                 [key: string]: unknown;
             }[];
+            /** Tags */
+            tags: components["schemas"]["TagResponse"][];
+            user: components["schemas"]["UserResponse"];
         };
         /** ConsentCreate */
         ConsentCreate: {
@@ -638,37 +733,37 @@ export interface components {
         /** ConsentResponse */
         ConsentResponse: {
             /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Consent Type */
-            consent_type: string;
-            /** Version */
-            version: string;
-            /**
              * Accepted At
              * Format: date-time
              */
             accepted_at: string;
+            /** Consent Type */
+            consent_type: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Version */
+            version: string;
         };
         /** ContactCreate */
         ContactCreate: {
-            /** Name */
-            name: string;
-            /** Relation */
-            relation: string;
-            /** Phone */
-            phone?: string | null;
+            /** Alert Channels */
+            alert_channels?: ("sms" | "whatsapp" | "email")[] | null;
             /** Email */
             email?: string | null;
+            /** Name */
+            name: string;
+            /** Phone */
+            phone?: string | null;
             /**
              * Priority
              * @default 1
              */
             priority: number;
-            /** Alert Channels */
-            alert_channels?: ("sms" | "whatsapp" | "email")[] | null;
+            /** Relation */
+            relation: string;
             /**
              * Show Number On Page
              * @default false
@@ -677,58 +772,71 @@ export interface components {
         };
         /** ContactResponse */
         ContactResponse: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Profile Id
-             * Format: uuid
-             */
-            profile_id: string;
-            /** Name */
-            name: string;
-            /** Relation */
-            relation: string;
-            /** Phone */
-            phone: string | null;
-            /** Email */
-            email: string | null;
-            /** Priority */
-            priority: number;
             /** Alert Channels */
             alert_channels: string[];
-            /** Verified At */
-            verified_at: string | null;
-            /** Opted Out */
-            opted_out: boolean;
-            /** Opted Out At */
-            opted_out_at: string | null;
-            /** Show Number On Page */
-            show_number_on_page: boolean;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Email */
+            email: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Opted Out */
+            opted_out: boolean;
+            /** Opted Out At */
+            opted_out_at: string | null;
+            /** Phone */
+            phone: string | null;
+            /** Priority */
+            priority: number;
+            /**
+             * Profile Id
+             * Format: uuid
+             */
+            profile_id: string;
+            /** Relation */
+            relation: string;
+            /** Show Number On Page */
+            show_number_on_page: boolean;
+            /** Verified At */
+            verified_at: string | null;
         };
         /** ContactUpdate */
         ContactUpdate: {
-            /** Name */
-            name?: string | null;
-            /** Relation */
-            relation?: string | null;
-            /** Phone */
-            phone?: string | null;
-            /** Email */
-            email?: string | null;
-            /** Priority */
-            priority?: number | null;
             /** Alert Channels */
             alert_channels?: ("sms" | "whatsapp" | "email")[] | null;
+            /** Email */
+            email?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Priority */
+            priority?: number | null;
+            /** Relation */
+            relation?: string | null;
             /** Show Number On Page */
             show_number_on_page?: boolean | null;
+        };
+        /**
+         * ErrorCode
+         * @enum {string}
+         */
+        ErrorCode: "AUTH_REQUIRED" | "ADMIN_REQUIRED" | "ACCOUNT_DELETED" | "INVALID_OR_EXPIRED_OTP" | "OTP_EXPIRED" | "OTP_ATTEMPTS_EXCEEDED" | "INVALID_MAGIC_LINK" | "MAGIC_LINK_TOKEN_REQUIRED" | "OAUTH_NOT_CONFIGURED" | "INVALID_OAUTH_STATE" | "OAUTH_EXCHANGE_FAILED" | "OAUTH_USERINFO_FAILED" | "OAUTH_EMAIL_UNVERIFIED" | "SESSION_NOT_FOUND" | "INVALID_SECURITY_TOKEN" | "CSRF_ORIGIN_REJECTED" | "PROFILE_NOT_FOUND" | "CONTACT_NOT_FOUND" | "CONTACT_LIMIT_REACHED" | "CONTACT_ENDPOINT_REQUIRED" | "CONTACT_PHONE_REQUIRED" | "CONTACT_EMAIL_REQUIRED" | "CONTACT_SHOW_NUMBER_OPTED_OUT" | "CONTACT_OPTED_OUT" | "INVALID_VERIFICATION_TOKEN" | "INVALID_OPT_OUT_TOKEN" | "TAG_NOT_FOUND" | "TAG_REVOKED" | "NO_ACTIVE_CONTACTS" | "NO_ACTIVE_TAG" | "NO_REACHABLE_CONTACT_CHANNELS" | "VALIDATION_ERROR" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR" | "HTTP_ERROR";
+        /** ErrorResponse */
+        ErrorResponse: {
+            /** Detail */
+            detail: string | {
+                [key: string]: unknown;
+            }[];
+            error_code: components["schemas"]["ErrorCode"];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -750,14 +858,16 @@ export interface components {
         };
         /** MedicalDataPayload */
         MedicalDataPayload: {
-            /** Critical Flags */
-            critical_flags?: string[];
             /** Allergies */
             allergies?: string[];
             /** Conditions */
             conditions?: string[];
+            /** Critical Flags */
+            critical_flags?: string[];
             /** Medicines */
             medicines?: string[];
+            /** Notes */
+            notes?: string | null;
             /**
              * Organ Donor
              * @default false
@@ -765,131 +875,141 @@ export interface components {
             organ_donor: boolean;
             /** Preferred Hospital */
             preferred_hospital?: string | null;
-            /** Notes */
-            notes?: string | null;
         };
         /** ProfileCreate */
         ProfileCreate: {
-            /** Display First Name */
-            display_first_name: string;
             /**
              * Age Band
              * @enum {string}
              */
             age_band: "0-12" | "13-17" | "18-30" | "31-45" | "46-60" | "60+" | "20-29";
             /**
+             * Alert Mode
+             * @default instant
+             * @enum {string}
+             */
+            alert_mode: "instant" | "owner_first";
+            /**
              * Blood Group
              * @default unknown
              * @enum {string}
              */
             blood_group: "A+" | "A-" | "B+" | "B-" | "AB+" | "AB-" | "O+" | "O-" | "unknown";
+            /** Display First Name */
+            display_first_name: string;
             /**
              * Language
              * @default en
              * @enum {string}
              */
             language: "en" | "hi";
-            /**
-             * Alert Mode
-             * @default instant
-             * @enum {string}
-             */
-            alert_mode: "instant" | "owner_first";
             medical_data?: components["schemas"]["MedicalDataPayload"];
             /** Public Fields */
             public_fields?: string[];
         };
         /** ProfileResponse */
         ProfileResponse: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * User Id
-             * Format: uuid
-             */
-            user_id: string;
-            /** Display First Name */
-            display_first_name: string;
             /** Age Band */
             age_band: string;
-            /** Blood Group */
-            blood_group: string;
-            /** Language */
-            language: string;
             /** Alert Mode */
             alert_mode: string;
-            medical_data: components["schemas"]["MedicalDataPayload"];
-            /** Public Fields */
-            public_fields: string[];
-            /**
-             * Last Verified At
-             * Format: date-time
-             */
-            last_verified_at: string;
+            /** Blood Group */
+            blood_group: string;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Display First Name */
+            display_first_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Language */
+            language: string;
+            /**
+             * Last Verified At
+             * Format: date-time
+             */
+            last_verified_at: string;
+            medical_data: components["schemas"]["MedicalDataPayload"];
+            /** Public Fields */
+            public_fields: string[];
             /**
              * Updated At
              * Format: date-time
              */
             updated_at: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
         };
         /** ProfileUpdate */
         ProfileUpdate: {
-            /** Display First Name */
-            display_first_name?: string | null;
             /** Age Band */
             age_band?: ("0-12" | "13-17" | "18-30" | "31-45" | "46-60" | "60+" | "20-29") | null;
-            /** Blood Group */
-            blood_group?: ("A+" | "A-" | "B+" | "B-" | "AB+" | "AB-" | "O+" | "O-" | "unknown") | null;
-            /** Language */
-            language?: ("en" | "hi") | null;
             /** Alert Mode */
             alert_mode?: ("instant" | "owner_first") | null;
+            /** Blood Group */
+            blood_group?: ("A+" | "A-" | "B+" | "B-" | "AB+" | "AB-" | "O+" | "O-" | "unknown") | null;
+            /** Display First Name */
+            display_first_name?: string | null;
+            /** Language */
+            language?: ("en" | "hi") | null;
             medical_data?: components["schemas"]["MedicalDataPayload"] | null;
             /** Public Fields */
             public_fields?: string[] | null;
         };
+        /** ReadyResponse */
+        ReadyResponse: {
+            /** Checks */
+            checks: {
+                [key: string]: string;
+            };
+            /** Status */
+            status: string;
+        };
         /** ScanAlertStatusItem */
         ScanAlertStatusItem: {
+            /** Attempt Count */
+            attempt_count: number;
+            /** Channel */
+            channel: string;
+            /** Contact Name */
+            contact_name: string;
             /**
              * Id
              * Format: uuid
              */
             id: string;
-            /** Contact Name */
-            contact_name: string;
-            /** Channel */
-            channel: string;
-            /** Status */
-            status: string;
-            /** Attempt Count */
-            attempt_count: number;
-            /** Sent At */
-            sent_at: string | null;
             /** Last Error */
             last_error: string | null;
+            /** Sent At */
+            sent_at: string | null;
+            /** Status */
+            status: string;
         };
         /** ScanHistoryItem */
         ScanHistoryItem: {
+            /** Acknowledged At */
+            acknowledged_at: string | null;
+            /** Alerts */
+            alerts: components["schemas"]["ScanAlertStatusItem"][];
+            /** Alerts Queued */
+            alerts_queued: boolean;
             /**
              * Id
              * Format: uuid
              */
             id: string;
-            /**
-             * Tag Id
-             * Format: uuid
-             */
-            tag_id: string;
-            /** Tag Label */
-            tag_label: string;
+            /** Is Bot */
+            is_bot: boolean;
+            /** Is Test */
+            is_test: boolean;
             /**
              * Profile Id
              * Format: uuid
@@ -902,90 +1022,119 @@ export interface components {
              * Format: date-time
              */
             scanned_at: string;
-            /** Is Bot */
-            is_bot: boolean;
-            /** Is Test */
-            is_test: boolean;
-            /** Alerts Queued */
-            alerts_queued: boolean;
-            /** Suppressed Reason */
-            suppressed_reason: string | null;
-            /** Acknowledged At */
-            acknowledged_at: string | null;
             /** Shared Lat */
             shared_lat: number | null;
             /** Shared Lng */
             shared_lng: number | null;
-            /** Alerts */
-            alerts: components["schemas"]["ScanAlertStatusItem"][];
-        };
-        /** TagCreate */
-        TagCreate: {
+            /** Suppressed Reason */
+            suppressed_reason: string | null;
             /**
-             * Profile Id
+             * Tag Id
              * Format: uuid
              */
-            profile_id: string;
-            /** Label */
-            label: string;
-            /**
-             * Tag Type
-             * @default helmet
-             * @enum {string}
-             */
-            tag_type: "helmet" | "phone" | "wallet" | "bag";
-            /** Cooldown Seconds */
-            cooldown_seconds?: number | null;
-            /** Daily Alert Cap */
-            daily_alert_cap?: number | null;
+            tag_id: string;
+            /** Tag Label */
+            tag_label: string;
         };
-        /** TagResponse */
-        TagResponse: {
+        /** SessionResponse */
+        SessionResponse: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Device */
+            device: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
             /**
              * Id
              * Format: uuid
              */
             id: string;
             /**
+             * Is Current
+             * @default false
+             */
+            is_current: boolean;
+            /**
+             * Last Active At
+             * Format: date-time
+             */
+            last_active_at: string;
+            /** Rough Location */
+            rough_location?: string | null;
+        };
+        /** TagCreate */
+        TagCreate: {
+            /** Cooldown Seconds */
+            cooldown_seconds?: number | null;
+            /** Daily Alert Cap */
+            daily_alert_cap?: number | null;
+            /** Label */
+            label: string;
+            /**
              * Profile Id
              * Format: uuid
              */
             profile_id: string;
-            /** Label */
-            label: string;
-            /** Tag Type */
-            tag_type: string;
-            /** Token Version */
-            token_version: number;
             /**
-             * Status
+             * Tag Type
+             * @default helmet
              * @enum {string}
              */
-            status: "active" | "paused" | "revoked";
+            tag_type: "helmet" | "phone" | "wallet" | "bag";
+        };
+        /** TagResponse */
+        TagResponse: {
             /** Cooldown Seconds */
             cooldown_seconds: number;
-            /** Daily Alert Cap */
-            daily_alert_cap: number;
-            /** Public Url */
-            public_url?: string | null;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Daily Alert Cap */
+            daily_alert_cap: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Profile Id
+             * Format: uuid
+             */
+            profile_id: string;
+            /** Public Url */
+            public_url?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "paused" | "revoked";
+            /** Tag Type */
+            tag_type: string;
+            /** Token Version */
+            token_version: number;
         };
         /** TagUpdate */
         TagUpdate: {
-            /** Label */
-            label?: string | null;
-            /** Tag Type */
-            tag_type?: ("helmet" | "phone" | "wallet" | "bag") | null;
-            /** Status */
-            status?: ("active" | "paused" | "revoked") | null;
             /** Cooldown Seconds */
             cooldown_seconds?: number | null;
             /** Daily Alert Cap */
             daily_alert_cap?: number | null;
+            /** Label */
+            label?: string | null;
+            /** Status */
+            status?: ("active" | "paused" | "revoked") | null;
+            /** Tag Type */
+            tag_type?: ("helmet" | "phone" | "wallet" | "bag") | null;
         };
         /** TestAlertRequest */
         TestAlertRequest: {
@@ -997,64 +1146,64 @@ export interface components {
         };
         /** TestAlertResponse */
         TestAlertResponse: {
+            /** Alert Url */
+            alert_url: string;
+            /** Failed Count */
+            failed_count: number;
+            /** Queued Count */
+            queued_count: number;
             /**
              * Scan Event Id
              * Format: uuid
              */
             scan_event_id: string;
-            /** Queued Count */
-            queued_count: number;
             /** Sent Count */
             sent_count: number;
-            /** Failed Count */
-            failed_count: number;
-            /** Alert Url */
-            alert_url: string;
         };
         /** UserResponse */
         UserResponse: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Email
-             * Format: email
-             */
-            email: string;
-            /** Name */
-            name?: string | null;
-            /** Is Admin */
-            is_admin: boolean;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Admin */
+            is_admin: boolean;
+            /** Name */
+            name?: string | null;
         };
         /** ValidationError */
         ValidationError: {
+            /** Context */
+            ctx?: Record<string, never>;
+            /** Input */
+            input?: unknown;
             /** Location */
             loc: (string | number)[];
             /** Message */
             msg: string;
             /** Error Type */
             type: string;
-            /** Input */
-            input?: unknown;
-            /** Context */
-            ctx?: Record<string, never>;
         };
         /** VerifyOtpRequest */
         VerifyOtpRequest: {
+            /** Code */
+            code: string;
             /**
              * Email
              * Format: email
              */
             email: string;
-            /** Code */
-            code: string;
         };
     };
     responses: never;
@@ -1065,7 +1214,196 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    health_health_get: {
+    view_family_alert_a__alert_token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert_token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    acknowledge_family_alert_a__alert_token__ack_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert_token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_account_api_account_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    export_account_data_api_account_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountExportResponse"];
+                };
+            };
+        };
+    };
+    send_test_alert_api_alerts_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestAlertRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestAlertResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    google_callback_api_auth_google_callback_get: {
+        parameters: {
+            query: {
+                code: string;
+                state: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    google_login_api_auth_google_login_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    logout_api_auth_logout_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -1107,39 +1445,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MagicLinkResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    verify_otp_code_api_auth_verify_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VerifyOtpRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UserResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1217,58 +1522,6 @@ export interface operations {
             };
         };
     };
-    google_login_api_auth_google_login_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-        };
-    };
-    google_callback_api_auth_google_callback_get: {
-        parameters: {
-            query: {
-                code: string;
-                state: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     get_me_api_auth_me_get: {
         parameters: {
             query?: never;
@@ -1289,7 +1542,91 @@ export interface operations {
             };
         };
     };
-    logout_api_auth_logout_post: {
+    preview_security_revoke_all_api_auth_security_revoke_all_get: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    execute_security_revoke_all_api_auth_security_revoke_all_post: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number | string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_active_sessions_api_auth_sessions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionResponse"][];
+                };
+            };
+        };
+    };
+    sign_out_everywhere_api_auth_sessions_revoke_all_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -1305,8 +1642,332 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        [key: string]: number | string;
+                    };
+                };
+            };
+        };
+    };
+    revoke_single_session_api_auth_sessions__session_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_otp_code_api_auth_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyOtpRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_consent_api_consents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_opt_out_contact_api_contacts_opt_out__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    opt_out_contact_api_contacts_opt_out__token__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_verify_contact_api_contacts_verify__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_contact_api_contacts_verify__token__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_contact_api_contacts__contact_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_contact_api_contacts__contact_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resend_contact_verification_api_contacts__contact_id__resend_verification_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -1459,37 +2120,6 @@ export interface operations {
             };
         };
     };
-    confirm_profile_current_api_profiles__profile_id__verify_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                profile_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProfileResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_contacts_api_profiles__profile_id__contacts_get: {
         parameters: {
             query?: never;
@@ -1556,20 +2186,16 @@ export interface operations {
             };
         };
     };
-    update_contact_api_contacts__contact_id__put: {
+    confirm_profile_current_api_profiles__profile_id__verify_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                contact_id: string;
+                profile_id: string;
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ContactUpdate"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -1577,7 +2203,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ContactResponse"];
+                    "application/json": components["schemas"]["ProfileResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1591,42 +2217,15 @@ export interface operations {
             };
         };
     };
-    delete_contact_api_contacts__contact_id__delete: {
+    list_scan_history_api_scans_get: {
         parameters: {
-            query?: never;
+            query?: {
+                profile_id?: string | null;
+                tag_id?: string | null;
+                limit?: number;
+            };
             header?: never;
-            path: {
-                contact_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    resend_contact_verification_api_contacts__contact_id__resend_verification_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                contact_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -1637,137 +2236,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    preview_verify_contact_api_contacts_verify__token__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/html": string;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    verify_contact_api_contacts_verify__token__post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    preview_opt_out_contact_api_contacts_opt_out__token__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/html": string;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    opt_out_contact_api_contacts_opt_out__token__post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["ScanHistoryItem"][];
                 };
             };
             /** @description Validation Error */
@@ -1911,6 +2380,68 @@ export interface operations {
             };
         };
     };
+    download_tag_qr_svg_api_tags__tag_id__qr_svg_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    regenerate_tag_api_tags__tag_id__regenerate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     resume_tag_api_tags__tag_id__resume_post: {
         parameters: {
             query?: never;
@@ -1973,68 +2504,6 @@ export interface operations {
             };
         };
     };
-    regenerate_tag_api_tags__tag_id__regenerate_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tag_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TagResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    download_tag_qr_svg_api_tags__tag_id__qr_svg_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tag_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     download_tag_sticker_pdf_api_tags__tag_id__sticker_pdf_get: {
         parameters: {
             query?: never;
@@ -2066,126 +2535,7 @@ export interface operations {
             };
         };
     };
-    list_scan_history_api_scans_get: {
-        parameters: {
-            query?: {
-                profile_id?: string | null;
-                tag_id?: string | null;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ScanHistoryItem"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    send_test_alert_api_alerts_test_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TestAlertRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TestAlertResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    record_consent_api_consents_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ConsentCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConsentResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    export_account_data_api_account_export_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountExportResponse"];
-                };
-            };
-        };
-    };
-    delete_account_api_account_delete: {
+    health_health_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -2203,6 +2553,35 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+        };
+    };
+    ready_ready_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadyResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -2228,35 +2607,6 @@ export interface operations {
                 content: {
                     "text/html": string;
                 };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    scan_beacon_t__token__scan_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -2300,56 +2650,23 @@ export interface operations {
             };
         };
     };
-    view_family_alert_a__alert_token__get: {
+    scan_beacon_t__token__scan_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                alert_token: string;
+                token: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "text/html": string;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    acknowledge_family_alert_a__alert_token__ack_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                alert_token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

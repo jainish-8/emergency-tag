@@ -2,12 +2,13 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
+from app.errors import AppError, ErrorCode
 from app.models import AuditLog, User, UserSession
 from app.security import hash_secret
 
@@ -124,8 +125,9 @@ def get_current_session(
 ) -> UserSession:
     """Require an active, non-revoked session."""
     if session_row is None:
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_401_UNAUTHORIZED,
+            error_code=ErrorCode.AUTH_REQUIRED,
             detail="Authentication required",
         )
     return session_row
@@ -147,8 +149,9 @@ def get_optional_user(
 def get_current_user(user: User | None = Depends(get_optional_user)) -> User:
     """Require an authenticated, non-deleted user."""
     if user is None:
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_401_UNAUTHORIZED,
+            error_code=ErrorCode.AUTH_REQUIRED,
             detail="Authentication required",
         )
     return user
@@ -158,8 +161,9 @@ def require_admin(user: User = Depends(get_current_user)) -> User:
     """Require an admin user."""
     settings = get_settings()
     if not (user.is_admin or user.email.lower() in settings.admin_email_set):
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_403_FORBIDDEN,
+            error_code=ErrorCode.ADMIN_REQUIRED,
             detail="Admin access required",
         )
     return user

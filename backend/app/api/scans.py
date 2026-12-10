@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
@@ -9,6 +9,7 @@ from app.api.profiles import get_owned_profile
 from app.config import get_settings
 from app.db import get_db
 from app.deps import get_current_user, record_audit_log
+from app.errors import AppError, ErrorCode
 from app.models import AlertDelivery, Profile, ScanEvent, Tag, User
 from app.schemas import (
     ScanAlertStatusItem,
@@ -90,15 +91,17 @@ def send_test_alert(
     profile = get_owned_profile(db, payload.profile_id, current_user)
     active_contacts = [c for c in profile.contacts if not c.opted_out]
     if not active_contacts:
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_400_BAD_REQUEST,
+            error_code=ErrorCode.NO_ACTIVE_CONTACTS,
             detail="Add at least one active emergency contact before sending a test alert",
         )
 
     tag = next((t for t in profile.tags if t.status != "revoked"), None)
     if tag is None:
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_400_BAD_REQUEST,
+            error_code=ErrorCode.NO_ACTIVE_TAG,
             detail="Create an active or paused tag before sending a test alert",
         )
 
@@ -138,8 +141,9 @@ def send_test_alert(
 
     if not created_alerts:
         db.rollback()
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_400_BAD_REQUEST,
+            error_code=ErrorCode.NO_REACHABLE_CONTACT_CHANNELS,
             detail="Contacts must have a phone number or email address",
         )
 

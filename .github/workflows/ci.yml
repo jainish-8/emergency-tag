@@ -28,6 +28,8 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -38,11 +40,23 @@ jobs:
       - name: Lint with Ruff
         working-directory: backend
         run: ruff check .
-      - name: Run Alembic migrations on PostgreSQL
+      - name: Run Alembic migrations and schema check on PostgreSQL
         working-directory: backend
         env:
           DATABASE_URL: postgresql+psycopg://resq:resq_dev_password@localhost:5432/resq_tag
-        run: alembic upgrade head
+        run: |
+          alembic upgrade head
+          alembic check
+      - name: Verify OpenAPI export and breaking-change checks
+        working-directory: backend
+        run: |
+          python -m scripts.export_openapi --check
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ -n "${{ github.base_ref }}" ]; then
+            git fetch origin "${{ github.base_ref }}" --depth=1
+            if git show "origin/${{ github.base_ref }}:web/openapi.json" > /tmp/base_openapi.json 2>/dev/null; then
+              python -m scripts.check_openapi_breaking --base /tmp/base_openapi.json --head ../web/openapi.json
+            fi
+          fi
       - name: Run full pytest suite on PostgreSQL
         working-directory: backend
         env:
@@ -62,6 +76,11 @@ jobs:
       - name: Install frontend dependencies
         working-directory: web
         run: npm ci
+      - name: Verify TypeScript API types match web/openapi.json
+        working-directory: web
+        run: |
+          npm run gen:api
+          git diff --exit-code src/api/schema.d.ts
       - name: Build web bundle
         working-directory: web
         run: npm run build

@@ -18,6 +18,10 @@ export type ConsentCreate = components["schemas"]["ConsentCreate"];
 export type ConsentResponse = components["schemas"]["ConsentResponse"];
 export type AccountExportResponse = components["schemas"]["AccountExportResponse"];
 
+export type ErrorCode = components["schemas"]["ErrorCode"];
+export type ErrorResponse = components["schemas"]["ErrorResponse"];
+export type ReadyResponse = components["schemas"]["ReadyResponse"];
+
 export interface SessionResponse {
   id: string;
   device: string;
@@ -50,11 +54,13 @@ export function apiUrl(path: string): string {
 export class ApiError extends Error {
   status: number;
   detail: string;
+  errorCode?: ErrorCode | string;
 
-  constructor(status: number, detail: string) {
+  constructor(status: number, detail: string, errorCode?: ErrorCode | string) {
     super(detail);
     this.status = status;
     this.detail = detail;
+    this.errorCode = errorCode;
   }
 }
 
@@ -72,8 +78,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
+    let errorCode: ErrorCode | string | undefined;
     try {
       const data = await res.json();
+      if (typeof data?.error_code === "string") {
+        errorCode = data.error_code;
+      }
       if (typeof data?.detail === "string") {
         detail = data.detail;
       } else if (Array.isArray(data?.detail) && data.detail[0]?.msg) {
@@ -82,7 +92,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     } catch {
       // Ignore non-JSON error payloads
     }
-    throw new ApiError(res.status, detail);
+    throw new ApiError(res.status, detail, errorCode);
   }
 
   if (res.status === 204) {

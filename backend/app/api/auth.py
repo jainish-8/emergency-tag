@@ -11,7 +11,6 @@ from fastapi import (
     APIRouter,
     BackgroundTasks,
     Depends,
-    HTTPException,
     Query,
     Request,
     Response,
@@ -32,6 +31,7 @@ from app.deps import (
     get_rough_location,
     record_audit_log,
 )
+from app.errors import AppError, ErrorCode
 from app.models import AuthChallenge, User, UserSession
 from app.redaction import redact_secrets
 from app.schemas import (
@@ -93,8 +93,9 @@ def _get_or_create_user(
 
     if user is not None:
         if user.deleted_at is not None:
-            raise HTTPException(
+            raise AppError(
                 status_code=status.HTTP_403_FORBIDDEN,
+                error_code=ErrorCode.ACCOUNT_DELETED,
                 detail="Account is deleted or scheduled for deletion",
             )
         if google_id and not user.google_id:
@@ -267,15 +268,17 @@ def verify_otp_code(
         .order_by(AuthChallenge.created_at.desc())
     )
     if challenge is None:
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_401_UNAUTHORIZED,
+            error_code=ErrorCode.INVALID_OR_EXPIRED_OTP,
             detail="Invalid or expired sign-in code",
         )
 
     now = datetime.now(UTC)
     if _as_utc(challenge.expires_at) <= now:
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_401_UNAUTHORIZED,
+            error_code=ErrorCode.OTP_EXPIRED,
             detail="Sign-in code has expired",
         )
 
@@ -296,19 +299,22 @@ def verify_otp_code(
         db.rollback()
         latest = db.get(AuthChallenge, challenge.id)
         if latest is None or latest.consumed_at is not None:
-            raise HTTPException(
+            raise AppError(
                 status_code=status.HTTP_401_UNAUTHORIZED,
+                error_code=ErrorCode.INVALID_OR_EXPIRED_OTP,
                 detail="Invalid or expired sign-in code",
             )
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            error_code=ErrorCode.OTP_ATTEMPTS_EXCEEDED,
             detail="Too many invalid attempts; request a new code",
         )
     db.commit()
 
     if not verify_secret_hash(payload.code.strip(), code_hash):
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_401_UNAUTHORIZED,
+            error_code=ErrorCode.INVALID_OR_EXPIRED_OTP,
             detail="Invalid or expired sign-in code",
         )
 
@@ -324,8 +330,9 @@ def verify_otp_code(
     )
     if consume_res.rowcount == 0:
         db.rollback()
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_401_UNAUTHORIZED,
+            error_code=ErrorCode.INVALID_OR_EXPIRED_OTP,
             detail="Invalid or expired sign-in code",
         )
 
@@ -405,8 +412,9 @@ async def consume_magic_link(
             resolved_redirect = form.get("redirect") == "true" or resolved_redirect
 
     if not resolved_token or len(resolved_token) < 16:
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_400_BAD_REQUEST,
+            error_code=ErrorCode.MAGIC_LINK_TOKEN_REQUIRED,
             detail="Valid magic link token is required",
         )
 
@@ -420,8 +428,9 @@ async def consume_magic_link(
         or challenge.consumed_at is not None
         or _as_utc(challenge.expires_at) <= now
     ):
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_401_UNAUTHORIZED,
+            error_code=ErrorCode.INVALID_MAGIC_LINK,
             detail="Invalid or expired magic link",
         )
 
@@ -437,8 +446,9 @@ async def consume_magic_link(
     )
     if consume_res.rowcount == 0:
         db.rollback()
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_401_UNAUTHORIZED,
+            error_code=ErrorCode.INVALID_MAGIC_LINK,
             detail="Invalid or expired magic link",
         )
 
@@ -480,8 +490,9 @@ async def consume_magic_link(
 def google_login():
     settings = get_settings()
     if not settings.GOOGLE_CLIENT_ID or not settings.GOOGLE_CLIENT_SECRET:
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            error_code=ErrorCode.OAUTH_NOT_CONFIGURED,
             detail="Google sign-in is not configured",
         )
     nonce = generate_random_token(16)
@@ -521,8 +532,9 @@ def google_callback(
 ):
     settings = get_settings()
     if not settings.GOOGLE_CLIENT_ID or not settings.GOOGLE_CLIENT_SECRET:
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            error_code=ErrorCode.OAUTH_NOT_CONFIGURED,
             detail="Google sign-in is not configured",
         )
     state_payload = verify_signed_payload(state)
@@ -536,8 +548,9 @@ def google_callback(
         or not state_nonce.isascii()
         or not hmac.compare_digest(cookie_nonce, state_nonce)
     ):
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_400_BAD_REQUEST,
+            error_code=ErrorCode.INVALID_OAUTH_STATE,
             detail="Invalid or expired OAuth state",
         )
 
@@ -553,8 +566,9 @@ def google_callback(
             },
         )
         if token_resp.status_code != 200:
-            raise HTTPException(
+            raise AppError(
                 status_code=status.HTTP_401_UNAUTHORIZED,
+                error_code=ErrorCode.OAUTH_EXCHANGE_FAILED,
                 detail="Failed to exchange Google authorization code",
             )
         access_token = token_resp.json().get("access_token")
@@ -563,8 +577,9 @@ def google_callback(
             headers={"Authorization": f"Bearer {access_token}"},
         )
         if userinfo_resp.status_code != 200:
-            raise HTTPException(
+            raise AppError(
                 status_code=status.HTTP_401_UNAUTHORIZED,
+                error_code=ErrorCode.OAUTH_USERINFO_FAILED,
                 detail="Failed to fetch Google user profile",
             )
         info = userinfo_resp.json()
@@ -572,8 +587,9 @@ def google_callback(
     email = info.get("email")
     google_id = info.get("sub")
     if not email or not google_id or info.get("email_verified") is not True:
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_401_UNAUTHORIZED,
+            error_code=ErrorCode.OAUTH_EMAIL_UNVERIFIED,
             detail="Verified Google email is required",
         )
 
@@ -672,8 +688,9 @@ def revoke_single_session(
         )
     )
     if target is None:
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_404_NOT_FOUND,
+            error_code=ErrorCode.SESSION_NOT_FOUND,
             detail="Active session not found",
         )
     target.revoked_at = datetime.now(UTC)
@@ -787,15 +804,17 @@ async def execute_security_revoke_all(
 
     payload = verify_signed_payload(resolved_token or "")
     if payload is None or payload.get("purpose") != "security_revoke_all":
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_401_UNAUTHORIZED,
+            error_code=ErrorCode.INVALID_SECURITY_TOKEN,
             detail="Invalid or expired security token",
         )
     try:
         user_id = uuid.UUID(str(payload.get("user_id")))
     except ValueError as exc:
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_401_UNAUTHORIZED,
+            error_code=ErrorCode.INVALID_SECURITY_TOKEN,
             detail="Invalid or expired security token",
         ) from exc
 

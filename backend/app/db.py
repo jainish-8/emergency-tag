@@ -1,6 +1,9 @@
 from collections.abc import Generator
+from pathlib import Path
 
-from sqlalchemy import create_engine, event, text
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import get_settings
@@ -47,3 +50,41 @@ def check_db_health(db: Session) -> bool:
     """Return True if database responds to a simple query."""
     db.execute(text("SELECT 1"))
     return True
+
+
+_REQUIRED_CORE_TABLES = ("users", "profiles", "tags", "scan_events", "alerts", "sessions")
+_ALEMBIC_INI_PATH = Path(__file__).resolve().parent.parent / "alembic.ini"
+
+
+def _expected_alembic_heads() -> set[str]:
+    cfg = Config(str(_ALEMBIC_INI_PATH))
+    cfg.set_main_option(
+        "script_location",
+        str(Path(__file__).resolve().parent.parent / "alembic"),
+    )
+    script = ScriptDirectory.from_config(cfg)
+    return set(script.get_heads())
+
+
+def check_db_readiness(db: Session) -> dict[str, str]:
+    """Verify DB connectivity and schema/Alembic head readiness."""
+    check_db_health(db)
+    bind = db.get_bind()
+    inspector = inspect(bind)
+
+    if inspector.has_table("alembic_version"):
+        current_versions = {
+            row[0] for row in db.execute(text("SELECT version_num FROM alembic_version")).fetchall()
+        }
+        expected_heads = _expected_alembic_heads()
+        if not current_versions or current_versions != expected_heads:
+            raise RuntimeError(
+                f"Database migration mismatch: current={sorted(current_versions)}, "
+                f"expected={sorted(expected_heads)}"
+            )
+        return {"database": "ok", "migrations": "ok"}
+
+    missing_tables = [t for t in _REQUIRED_CORE_TABLES if not inspector.has_table(t)]
+    if missing_tables:
+        raise RuntimeError(f"Database missing required tables: {', '.join(missing_tables)}")
+    return {"database": "ok", "migrations": "schema_ok"}

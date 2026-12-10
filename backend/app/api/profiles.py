@@ -1,12 +1,13 @@
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import get_current_user, record_audit_log
+from app.errors import AppError, ErrorCode
 from app.models import DEFAULT_PUBLIC_FIELDS, Profile, User
 from app.schemas import (
     MedicalDataPayload,
@@ -47,8 +48,9 @@ def get_owned_profile(db: Session, profile_id: uuid.UUID, user: User) -> Profile
         select(Profile).where(Profile.id == profile_id, Profile.user_id == user.id)
     )
     if profile is None:
-        raise HTTPException(
+        raise AppError(
             status_code=status.HTTP_404_NOT_FOUND,
+            error_code=ErrorCode.PROFILE_NOT_FOUND,
             detail="Profile not found",
         )
     return profile
