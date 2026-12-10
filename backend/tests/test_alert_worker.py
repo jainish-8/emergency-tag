@@ -153,6 +153,7 @@ def test_postgres_skip_locked_across_two_sessions(test_engine, db, make_tag):
 
 
 def test_exponential_backoff_and_dead_letter_after_3_attempts(db, make_tag, monkeypatch):
+    monkeypatch.setattr(get_settings(), "ALERT_RETRY_JITTER_RATIO", 0.0)
     tag, _ = make_tag(
         contacts=[
             EmergencyContact(
@@ -648,3 +649,255 @@ def test_daily_sms_spending_cap_with_warning_and_cap_alarms(db, make_tag, monkey
     blocked = [a for a in alerts if a.status == "failed"]
     assert len(blocked) == 1
     assert "spending cap" in (blocked[0].last_error or "").lower()
+
+
+def test_two_workers_never_send_same_alert_twice_on_postgres(test_engine, db, make_tag):
+    import threading
+
+    if test_engine.dialect.name != "postgresql":
+        pytest.skip("Live concurrent two-worker SKIP LOCKED test requires PostgreSQL")
+
+    tag, _ = make_tag(
+        contacts=[EmergencyContact(name="Mom", phone="+919999900000", priority=1)]
+    )
+    now = utcnow()
+    for i in range(6):
+        ev = ScanEvent(tag_id=tag.id, alerts_queued=True)
+        db.add(ev)
+        db.flush()
+        db.add(
+            AlertDelivery(
+                scan_event_id=ev.id,
+                contact_id=tag.profile.contacts[0].id,
+                channel="sms",
+                status="queued",
+                payload={"raw_alert_token": f"conc-pg-{i}"},
+                next_attempt_at=now,
+            )
+        )
+    db.commit()
+
+    SessionFactory = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
+    barrier = threading.Barrier(2)
+    counts: list[int] = []
+    lock = threading.Lock()
+
+    def run_worker() -> None:
+        with SessionFactory() as session:
+            barrier.wait()
+            claimed = process_due_alerts(session, batch_size=3, now=now)
+            with lock:
+                counts.append(claimed)
+
+    t1 = threading.Thread(target=run_worker)
+    t2 = threading.Thread(target=run_worker)
+    t1.start()
+    t2.start()
+    t1.join()
+    t2.join()
+
+    assert sum(counts) == 6
+    assert counts[0] == 3 and counts[1] == 3
+    assert len(get_captured_messages()) == 6
+
+
+def test_retry_backoff_applies_jitter_and_notifies_owner_on_permanent_failure(
+    db, make_tag, monkeypatch
+):
+    from app.models import AuditLog
+    from app.workers.alert_worker import compute_backoff_seconds
+
+    settings = get_settings()
+    assert settings.ALERT_RETRY_JITTER_RATIO > 0
+
+    delays = {compute_backoff_seconds(0) for _ in range(12)}
+    assert all(24 <= d <= 36 for d in delays)
+    assert len(delays) > 1
+
+    tag, _ = make_tag(
+        contacts=[EmergencyContact(name="Mom", phone="+919999900000", priority=1)]
+    )
+    t0 = utcnow()
+    ev = record_scan(db, tag, user_agent=BROWSER_UA, ip="1.2.3.4", now=t0)
+    monkeypatch.setattr(
+        alert_worker,
+        "send_scan_alert",
+        lambda *args, **kwargs: DeliveryResult(ok=False, error="SMS gateway down"),
+    )
+
+    for step in range(MAX_ATTEMPTS):
+        assert process_due_alerts(db, now=t0 + timedelta(minutes=10 * step)) == 1
+
+    db.expire_all()
+    alert = db.get(AlertDelivery, ev.alerts[0].id)
+    assert alert.status == "failed"
+    assert alert.next_attempt_at is None
+    assert "alert.delivery_failed" in list(db.scalars(select(AuditLog.action)).all())
+
+    owner_emails = [
+        m
+        for m in get_captured_messages()
+        if m.channel == "email" and m.recipient == tag.profile.user.email
+    ]
+    assert len(owner_emails) == 1
+    assert "failed" in (owner_emails[0].subject or "").lower()
+
+
+def test_sms_fails_twice_triggers_immediate_email_fallback_and_logs(
+    db, make_tag, monkeypatch, caplog
+):
+    import logging
+
+    tag, _ = make_tag(
+        contacts=[
+            EmergencyContact(
+                name="Mom",
+                phone="+919999900000",
+                email="mom-fallback@example.com",
+                alert_channels=["sms"],
+                priority=1,
+            )
+        ]
+    )
+    t0 = utcnow()
+    ev = record_scan(db, tag, user_agent=BROWSER_UA, ip="1.2.3.4", now=t0)
+    assert [a.channel for a in ev.alerts] == ["sms"]
+
+    monkeypatch.setattr(get_settings(), "ALERT_RETRY_JITTER_RATIO", 0.0)
+    original_send = alert_worker.send_scan_alert
+
+    def sms_fails_email_works(channel, **kwargs):
+        if channel == "sms":
+            return DeliveryResult(ok=False, error="SMS carrier timeout")
+        return original_send(channel, **kwargs)
+
+    monkeypatch.setattr(alert_worker, "send_scan_alert", sms_fails_email_works)
+
+    with caplog.at_level(logging.WARNING):
+        # 1st SMS failure: no email fallback yet
+        assert process_due_alerts(db, now=t0) == 1
+        assert get_captured_messages() == []
+
+        # 2nd SMS failure: immediate email fallback fires + failure logged
+        assert process_due_alerts(db, now=t0 + timedelta(seconds=30)) == 1
+
+    captured = get_captured_messages()
+    assert len(captured) == 1
+    assert captured[0].channel == "email"
+    assert captured[0].recipient == "mom-fallback@example.com"
+    assert "fallback" in caplog.text.lower()
+
+    db.expire_all()
+    fallback_row = db.scalar(
+        select(AlertDelivery).where(
+            AlertDelivery.scan_event_id == ev.id,
+            AlertDelivery.channel == "email",
+        )
+    )
+    assert fallback_row is not None
+    assert fallback_row.status == "sent"
+
+
+def test_worker_heartbeat_and_backlog_health_endpoint(client, db, make_tag, monkeypatch):
+    from app.workers.alert_worker import check_worker_health_and_backlog, record_worker_heartbeat
+
+    now = utcnow()
+    # Missing heartbeat -> 503 degraded
+    degraded = client.get("/health/worker")
+    assert degraded.status_code == 503
+    assert degraded.json()["error_code"] == "SERVICE_UNAVAILABLE"
+
+    # Fresh heartbeat with no backlog -> 200 ok
+    record_worker_heartbeat(db, processed_count=2, now=now)
+    ok = client.get("/health/worker")
+    assert ok.status_code == 200
+    assert ok.json()["worker_alive"] is True
+    assert ok.json()["pending_count"] == 0
+
+    # Stale heartbeat or old pending alert -> 503 degraded + backlog alarm
+    tag, _ = make_tag(
+        contacts=[EmergencyContact(name="Mom", phone="+919999900000", priority=1)]
+    )
+    record_scan(db, tag, user_agent=BROWSER_UA, ip="1.2.3.4", now=now - timedelta(seconds=90))
+    status_report = check_worker_health_and_backlog(
+        db, now=now + timedelta(seconds=10)
+    )
+    assert status_report["healthy"] is False
+    assert status_report["pending_count"] == 1
+    assert status_report["oldest_pending_age_seconds"] >= 100
+    assert client.get("/health/worker").status_code == 503
+
+
+def test_whatsapp_and_global_alerts_kill_switches(db, make_tag, monkeypatch):
+    settings = get_settings()
+    tag, _ = make_tag(
+        contacts=[
+            EmergencyContact(
+                name="Mom",
+                phone="+919999900000",
+                email="mom@example.com",
+                alert_channels=["whatsapp", "email"],
+                priority=1,
+            )
+        ]
+    )
+
+    # WhatsApp kill switch blocks WhatsApp while allowing Email
+    monkeypatch.setattr(settings, "WHATSAPP_KILL_SWITCH", True)
+    record_scan(db, tag, user_agent=BROWSER_UA, ip="1.2.3.4")
+    assert process_due_alerts(db) == 2
+    assert [m.channel for m in get_captured_messages()] == ["email"]
+    assert get_whatsapp_provider().send_whatsapp("+919999900000", "hi").ok is False
+
+    # Global alerts kill switch blocks all scan alert channels
+    monkeypatch.setattr(settings, "WHATSAPP_KILL_SWITCH", False)
+    monkeypatch.setattr(settings, "ALERTS_KILL_SWITCH", True)
+    tag.cooldown_seconds = 0
+    db.commit()
+    t2 = utcnow() + timedelta(seconds=1)
+    record_scan(db, tag, user_agent=BROWSER_UA, ip="1.2.3.4", now=t2)
+    before = len(get_captured_messages())
+    assert process_due_alerts(db, now=t2) == 2
+    assert len(get_captured_messages()) == before
+
+
+def test_monthly_sms_cap_with_80_percent_warning_and_cap_alarm(db, make_tag, monkeypatch):
+    from app.models import AuditLog
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "MONTHLY_SMS_CAP", 5)
+    monkeypatch.setattr(settings, "DAILY_SMS_SPEND_CAP", 1000.0)
+    monkeypatch.setattr(settings, "SMS_SPEND_ALARM_THRESHOLD", 0.8)
+    monkeypatch.setattr(settings, "OPS_ALERT_EMAIL", "ops@example.com")
+
+    tag, _ = make_tag(
+        contacts=[EmergencyContact(name="Mom", phone="+919999900000", priority=1)]
+    )
+    tag.cooldown_seconds = 0
+    tag.daily_alert_cap = 20
+    db.commit()
+
+    base_now = utcnow().replace(day=15, hour=10, minute=0, second=0, microsecond=0)
+    for i in range(6):
+        record_scan(
+            db,
+            tag,
+            user_agent=BROWSER_UA,
+            ip="1.2.3.4",
+            now=base_now + timedelta(seconds=i),
+        )
+
+    assert process_due_alerts(db, now=base_now + timedelta(seconds=10)) == 6
+    sms_msgs = [m for m in get_captured_messages() if m.channel == "sms"]
+    assert len(sms_msgs) == 5
+
+    audit_actions = list(db.scalars(select(AuditLog.action)).all())
+    assert "ops.monthly_sms_warning" in audit_actions
+    assert "ops.monthly_sms_cap_reached" in audit_actions
+
+    ops_emails = [
+        m
+        for m in get_captured_messages()
+        if m.channel == "email" and m.recipient == "ops@example.com"
+    ]
+    assert any("monthly" in (m.subject or "").lower() for m in ops_emails)

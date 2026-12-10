@@ -6,34 +6,49 @@ Usage:
 """
 import argparse
 import logging
+import random
 import signal
 import threading
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.config import get_settings
 from app.db import SessionLocal
-from app.models import AlertDelivery, AuditLog, ScanEvent, Tag
+from app.models import AlertDelivery, AuditLog, Profile, ScanEvent, Tag, WorkerHeartbeat
 from app.redaction import configure_redacting_logging, redact_secrets
 from app.services.notifications import (
     DeliveryResult,
+    send_alert_delivery_failure_notice,
     send_ops_alarm_email,
     send_scan_alert,
 )
 
 logger = logging.getLogger("resq.alert_worker")
+_RNG = random.SystemRandom()
 
 CLAIM_BATCH_SIZE = 20
 MAX_ATTEMPTS = 3
 CLAIMABLE_STATUSES = ("pending", "queued", "failed")
 
 
-def compute_backoff_seconds(attempt_index: int) -> int:
-    """Compute exponential backoff delay (30 * 2**attempt_index seconds)."""
-    return 30 * (2**attempt_index)
+def compute_backoff_seconds(
+    attempt_index: int, *, jitter_ratio: float | None = None
+) -> int:
+    """Compute exponential backoff delay (30 * 2**attempt_index seconds) with jitter."""
+    base = 30 * (2**attempt_index)
+    ratio = max(
+        0.0,
+        get_settings().ALERT_RETRY_JITTER_RATIO if jitter_ratio is None else jitter_ratio,
+    )
+    if ratio == 0.0:
+        return base
+    jitter_delta = round(base * ratio)
+    return max(1, base + _RNG.randint(-jitter_delta, jitter_delta))
 
 
 def build_claim_query(now: datetime, *, batch_size: int = CLAIM_BATCH_SIZE):
@@ -86,21 +101,22 @@ def _mark_permanent_failure(db: Session, alert: AlertDelivery, reason: str) -> N
     db.commit()
 
 
-def _emit_sms_spend_alarm(
+def _emit_ops_alarm(
     db: Session,
     *,
     action: str,
-    day_key: str,
-    current_spend: float,
-    cap: float,
+    target_type: str,
+    target_id: str,
+    period_start: datetime,
+    metadata: dict[str, Any],
     subject: str,
     body: str,
 ) -> None:
-    day_start = datetime.strptime(day_key, "%Y-%m-%d").replace(tzinfo=UTC)
     already_logged = db.scalar(
         select(AuditLog.id).where(
             AuditLog.action == action,
-            AuditLog.created_at >= day_start,
+            AuditLog.target_id == target_id,
+            AuditLog.created_at >= period_start,
         )
     )
     if already_logged is not None:
@@ -110,31 +126,97 @@ def _emit_sms_spend_alarm(
         AuditLog(
             actor_user_id=None,
             action=action,
-            target_type="sms_budget",
-            target_id=day_key,
-            metadata_json={"spend": round(current_spend, 4), "cap": round(cap, 4)},
+            target_type=target_type,
+            target_id=target_id,
+            metadata_json=metadata,
         )
     )
     db.commit()
     try:
         send_ops_alarm_email(subject=subject, body=body)
     except Exception:
-        logger.exception("Failed to send SMS spend alarm email for %s", day_key)
+        logger.exception("Failed to send ops alarm email for %s (%s)", action, target_id)
 
 
 def _check_sms_controls(db: Session, alert: AlertDelivery, now: datetime) -> str | None:
-    """Enforce global SMS kill switch and daily spend cap. Returns error reason if blocked."""
+    """Enforce global SMS kill switch, monthly SMS cap, and daily spend cap."""
     settings = get_settings()
     if settings.SMS_KILL_SWITCH:
         logger.warning("Global SMS kill switch enabled; skipping SMS alert %s", alert.id)
         return "SMS delivery disabled by global kill switch"
 
+    utc_now = now.astimezone(UTC) if now.tzinfo else now.replace(tzinfo=UTC)
+
+    # Global monthly SMS cap (count-based) with 80% warning alarm
+    monthly_cap = settings.MONTHLY_SMS_CAP
+    if monthly_cap >= 0:
+        month_start = utc_now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        month_key = month_start.strftime("%Y-%m")
+        sent_this_month = (
+            db.scalar(
+                select(func.count())
+                .select_from(AlertDelivery)
+                .where(
+                    AlertDelivery.channel == "sms",
+                    AlertDelivery.status == "sent",
+                    AlertDelivery.sent_at >= month_start,
+                )
+            )
+            or 0
+        )
+        projected_month = sent_this_month + 1
+        if projected_month > monthly_cap:
+            logger.critical(
+                "Monthly SMS cap reached (sent=%d, cap=%d) for %s; blocking alert %s",
+                sent_this_month,
+                monthly_cap,
+                month_key,
+                alert.id,
+            )
+            _emit_ops_alarm(
+                db,
+                action="ops.monthly_sms_cap_reached",
+                target_type="sms_budget",
+                target_id=month_key,
+                period_start=month_start,
+                metadata={"sent": sent_this_month, "cap": monthly_cap},
+                subject=f"[{settings.APP_NAME}] ALARM: Monthly SMS cap reached",
+                body=(
+                    f"Monthly SMS count has reached {sent_this_month} "
+                    f"(cap: {monthly_cap}) in {month_key}. Further SMS deliveries are blocked."
+                ),
+            )
+            return "Monthly SMS cap reached"
+
+        monthly_warn_threshold = max(1, int(monthly_cap * settings.SMS_SPEND_ALARM_THRESHOLD))
+        if monthly_cap > 0 and projected_month >= monthly_warn_threshold:
+            logger.warning(
+                "Monthly SMS count reached %.0f%% threshold (projected=%d, cap=%d) in %s",
+                settings.SMS_SPEND_ALARM_THRESHOLD * 100,
+                projected_month,
+                monthly_cap,
+                month_key,
+            )
+            _emit_ops_alarm(
+                db,
+                action="ops.monthly_sms_warning",
+                target_type="sms_budget",
+                target_id=month_key,
+                period_start=month_start,
+                metadata={"sent": projected_month, "cap": monthly_cap},
+                subject=f"[{settings.APP_NAME}] WARNING: Monthly SMS usage at 80% of cap",
+                body=(
+                    f"Monthly SMS usage reached {projected_month} of {monthly_cap} "
+                    f"in {month_key}."
+                ),
+            )
+
+    # Daily spending cap with 80% warning alarm
     cap = settings.DAILY_SMS_SPEND_CAP
     cost = settings.SMS_COST_PER_MESSAGE
     if cap < 0 or cost <= 0:
         return None
 
-    utc_now = now.astimezone(UTC) if now.tzinfo else now.replace(tzinfo=UTC)
     day_start = utc_now.replace(hour=0, minute=0, second=0, microsecond=0)
     day_key = day_start.strftime("%Y-%m-%d")
 
@@ -161,12 +243,13 @@ def _check_sms_controls(db: Session, alert: AlertDelivery, now: datetime) -> str
             day_key,
             alert.id,
         )
-        _emit_sms_spend_alarm(
+        _emit_ops_alarm(
             db,
             action="ops.sms_spend_cap_reached",
-            day_key=day_key,
-            current_spend=current_spend,
-            cap=cap,
+            target_type="sms_budget",
+            target_id=day_key,
+            period_start=day_start,
+            metadata={"spend": round(current_spend, 4), "cap": round(cap, 4)},
             subject=f"[{settings.APP_NAME}] ALARM: Daily SMS spending cap reached",
             body=(
                 f"Daily SMS spend has reached {current_spend:.2f} (cap: {cap:.2f}) on {day_key}. "
@@ -184,18 +267,107 @@ def _check_sms_controls(db: Session, alert: AlertDelivery, now: datetime) -> str
             cap,
             day_key,
         )
-        _emit_sms_spend_alarm(
+        _emit_ops_alarm(
             db,
             action="ops.sms_spend_warning",
-            day_key=day_key,
-            current_spend=projected_spend,
-            cap=cap,
+            target_type="sms_budget",
+            target_id=day_key,
+            period_start=day_start,
+            metadata={"spend": round(projected_spend, 4), "cap": round(cap, 4)},
             subject=f"[{settings.APP_NAME}] WARNING: Daily SMS spend at 80% of cap",
             body=(
                 f"Daily SMS spend reached {projected_spend:.2f} of {cap:.2f} cap on {day_key}."
             ),
         )
     return None
+
+
+def _trigger_sms_email_fallback(
+    db: Session,
+    alert: AlertDelivery,
+    contact: Any,
+    payload: dict[str, Any],
+    finish_time: datetime,
+) -> None:
+    """If SMS fails twice, log the failure and send an email immediately if reachable."""
+    if not contact.email or contact.opted_out or get_settings().ALERTS_KILL_SWITCH:
+        return
+
+    existing_email = db.scalar(
+        select(AlertDelivery).where(
+            AlertDelivery.scan_event_id == alert.scan_event_id,
+            AlertDelivery.contact_id == alert.contact_id,
+            AlertDelivery.channel == "email",
+        )
+    )
+    if existing_email is not None:
+        if existing_email.status == "sent" or existing_email.sent_at is not None:
+            return
+        if existing_email.status in CLAIMABLE_STATUSES:
+            existing_email.status = "processing"
+            db.commit()
+            logger.warning(
+                "SMS alert %s failed twice; delivering queued email fallback %s immediately",
+                alert.id,
+                existing_email.id,
+            )
+            _deliver_claimed_alert(db, existing_email.id, now=finish_time)
+        return
+
+    fallback_alert = AlertDelivery(
+        scan_event_id=alert.scan_event_id,
+        contact_id=alert.contact_id,
+        channel="email",
+        status="processing",
+        payload=dict(payload),
+        next_attempt_at=None,
+    )
+    db.add(fallback_alert)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return
+
+    logger.warning(
+        "SMS alert %s failed twice; sending immediate email fallback %s for scan %s",
+        alert.id,
+        fallback_alert.id,
+        alert.scan_event_id,
+    )
+    _deliver_claimed_alert(db, fallback_alert.id, now=finish_time)
+
+
+def _notify_owner_permanent_failure(
+    db: Session,
+    alert: AlertDelivery,
+    profile: Profile | None,
+    contact: Any,
+    reason: str,
+) -> None:
+    if profile is None or profile.user is None:
+        return
+    owner = profile.user
+    db.add(
+        AuditLog(
+            actor_user_id=owner.id,
+            action="alert.delivery_failed",
+            target_type="alert",
+            target_id=str(alert.id),
+            metadata_json={"channel": alert.channel, "contact_name": contact.name},
+        )
+    )
+    db.commit()
+    try:
+        send_alert_delivery_failure_notice(
+            to_email=owner.email,
+            holder_name=profile.display_first_name,
+            contact_name=contact.name,
+            channel=alert.channel,
+            reason=reason,
+        )
+    except Exception:
+        logger.exception("Failed to notify owner of alert %s permanent failure", alert.id)
 
 
 def _deliver_claimed_alert(
@@ -210,7 +382,8 @@ def _deliver_claimed_alert(
             joinedload(AlertDelivery.contact),
             joinedload(AlertDelivery.scan_event)
             .joinedload(ScanEvent.tag)
-            .joinedload(Tag.profile),
+            .joinedload(Tag.profile)
+            .joinedload(Profile.user),
         )
         .where(AlertDelivery.id == alert_id)
     )
@@ -229,7 +402,18 @@ def _deliver_claimed_alert(
         _mark_permanent_failure(db, alert, "Missing recipient or alert token")
         return
 
+    settings = get_settings()
     current_time = now or datetime.now(UTC)
+    if settings.ALERTS_KILL_SWITCH:
+        logger.warning("Global alerts kill switch enabled; skipping alert %s", alert.id)
+        _mark_permanent_failure(db, alert, "All emergency alerts disabled by global kill switch")
+        return
+
+    if alert.channel == "whatsapp" and settings.WHATSAPP_KILL_SWITCH:
+        logger.warning("Global WhatsApp kill switch enabled; skipping alert %s", alert.id)
+        _mark_permanent_failure(db, alert, "WhatsApp delivery disabled by global kill switch")
+        return
+
     if alert.channel == "sms":
         blocked_reason = _check_sms_controls(db, alert, current_time)
         if blocked_reason is not None:
@@ -264,19 +448,169 @@ def _deliver_claimed_alert(
         alert.provider_message_id = result.provider_message_id
         alert.next_attempt_at = None
         alert.last_error = None
+        db.commit()
+        return
+
+    prior_attempts = alert.attempt_count
+    new_attempts = prior_attempts + 1
+    alert.status = "failed"
+    alert.attempt_count = new_attempts
+    failure_reason = redact_secrets(result.error or "Delivery failed")[:500]
+    alert.last_error = failure_reason
+    if new_attempts < MAX_ATTEMPTS:
+        backoff_seconds = compute_backoff_seconds(prior_attempts)
+        alert.next_attempt_at = finish_time + timedelta(seconds=backoff_seconds)
     else:
-        prior_attempts = alert.attempt_count
-        new_attempts = prior_attempts + 1
-        alert.status = "failed"
-        alert.attempt_count = new_attempts
-        alert.last_error = redact_secrets(result.error or "Delivery failed")[:500]
-        if new_attempts < MAX_ATTEMPTS:
-            backoff_seconds = compute_backoff_seconds(prior_attempts)
-            alert.next_attempt_at = finish_time + timedelta(seconds=backoff_seconds)
-        else:
-            alert.next_attempt_at = None
+        alert.next_attempt_at = None
 
     db.commit()
+
+    if alert.channel == "sms" and new_attempts == 2:
+        _trigger_sms_email_fallback(db, alert, contact, payload, finish_time)
+
+    if new_attempts >= MAX_ATTEMPTS:
+        _notify_owner_permanent_failure(db, alert, profile, contact, failure_reason)
+
+
+def record_worker_heartbeat(
+    db: Session,
+    *,
+    worker_name: str = "alert_worker",
+    processed_count: int = 0,
+    last_error: str | None = None,
+    now: datetime | None = None,
+) -> None:
+    """Atomically upsert the worker heartbeat timestamp for uptime monitoring."""
+    current_time = now or datetime.now(UTC)
+    safe_error = redact_secrets(last_error)[:500] if last_error else None
+    dialect = db.get_bind().dialect.name
+    values = {
+        "worker_name": worker_name,
+        "last_heartbeat_at": current_time,
+        "last_processed_count": processed_count,
+        "last_error": safe_error,
+        "updated_at": current_time,
+    }
+    update_values = {
+        "last_heartbeat_at": current_time,
+        "last_processed_count": processed_count,
+        "last_error": safe_error,
+        "updated_at": current_time,
+    }
+
+    if dialect == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+        stmt = (
+            pg_insert(WorkerHeartbeat)
+            .values(**values)
+            .on_conflict_do_update(
+                index_elements=[WorkerHeartbeat.worker_name],
+                set_=update_values,
+            )
+        )
+        db.execute(stmt)
+    elif dialect == "sqlite":
+        from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+        stmt = (
+            sqlite_insert(WorkerHeartbeat)
+            .values(**values)
+            .on_conflict_do_update(
+                index_elements=[WorkerHeartbeat.worker_name],
+                set_=update_values,
+            )
+        )
+        db.execute(stmt)
+    else:
+        existing = db.get(WorkerHeartbeat, worker_name)
+        if existing is None:
+            db.add(WorkerHeartbeat(**values))
+        else:
+            for key, val in update_values.items():
+                setattr(existing, key, val)
+    db.commit()
+
+
+def _as_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
+
+
+def check_worker_health_and_backlog(
+    db: Session,
+    *,
+    worker_name: str = "alert_worker",
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Evaluate worker heartbeat freshness and pending backlog; emit ops alarm if degraded."""
+    settings = get_settings()
+    current_time = _as_utc(now or datetime.now(UTC))
+
+    heartbeat = db.get(WorkerHeartbeat, worker_name)
+    heartbeat_age_seconds: float | None = None
+    worker_alive = False
+    if heartbeat is not None:
+        hb_time = _as_utc(heartbeat.last_heartbeat_at)
+        heartbeat_age_seconds = max(0.0, (current_time - hb_time).total_seconds())
+        worker_alive = heartbeat_age_seconds <= settings.WORKER_HEARTBEAT_MAX_AGE_SECONDS
+
+    pending_rows = list(
+        db.execute(
+            select(AlertDelivery.next_attempt_at, AlertDelivery.created_at).where(
+                AlertDelivery.status.in_(("pending", "queued")),
+                AlertDelivery.sent_at.is_(None),
+            )
+        ).all()
+    )
+    pending_count = len(pending_rows)
+    oldest_pending_age_seconds: float | None = None
+    if pending_rows:
+        oldest_due = min(_as_utc(next_at or created_at) for next_at, created_at in pending_rows)
+        oldest_pending_age_seconds = max(0.0, (current_time - oldest_due).total_seconds())
+
+    backlog_ok = pending_count <= settings.ALERT_BACKLOG_MAX_COUNT and (
+        oldest_pending_age_seconds is None
+        or oldest_pending_age_seconds <= settings.ALERT_BACKLOG_MAX_AGE_SECONDS
+    )
+    healthy = worker_alive and backlog_ok
+
+    if not healthy:
+        logger.critical(
+            "Alert worker degraded (alive=%s, hb_age=%s, pending=%d, oldest_age=%s)",
+            worker_alive,
+            heartbeat_age_seconds,
+            pending_count,
+            oldest_pending_age_seconds,
+        )
+        _emit_ops_alarm(
+            db,
+            action="ops.worker_unhealthy",
+            target_type="alert_worker",
+            target_id=worker_name,
+            period_start=current_time - timedelta(minutes=15),
+            metadata={
+                "worker_alive": worker_alive,
+                "heartbeat_age_seconds": heartbeat_age_seconds,
+                "pending_count": pending_count,
+                "oldest_pending_age_seconds": oldest_pending_age_seconds,
+            },
+            subject=f"[{settings.APP_NAME}] ALARM: Alert worker heartbeat or backlog degraded",
+            body=(
+                f"Worker alive: {worker_alive}, heartbeat age: {heartbeat_age_seconds}s, "
+                f"pending alerts: {pending_count}, oldest pending age: "
+                f"{oldest_pending_age_seconds}s."
+            ),
+        )
+
+    return {
+        "healthy": healthy,
+        "worker_alive": worker_alive,
+        "heartbeat_age_seconds": heartbeat_age_seconds,
+        "pending_count": pending_count,
+        "oldest_pending_age_seconds": oldest_pending_age_seconds,
+    }
 
 
 def process_due_alerts(
@@ -285,10 +619,11 @@ def process_due_alerts(
     batch_size: int = CLAIM_BATCH_SIZE,
     now: datetime | None = None,
 ) -> int:
-    """Claim due alerts (releasing row locks before I/O) and send them."""
+    """Claim due alerts (releasing row locks before I/O), send them, and update heartbeat."""
     claimed_ids = claim_due_alerts(db, batch_size=batch_size, now=now)
     for alert_id in claimed_ids:
         _deliver_claimed_alert(db, alert_id, now=now)
+    record_worker_heartbeat(db, processed_count=len(claimed_ids), now=now)
     return len(claimed_ids)
 
 
@@ -308,7 +643,11 @@ def run_worker_loop(*, poll_interval_seconds: float = 2.0, once: bool = False) -
     while not stop_event.is_set():
         processed = 0
         with SessionLocal() as db:
-            processed = process_due_alerts(db)
+            try:
+                processed = process_due_alerts(db)
+            except Exception as exc:
+                logger.exception("Alert worker poll cycle failed")
+                record_worker_heartbeat(db, processed_count=0, last_error=str(exc))
         if once:
             break
         if processed == 0:

@@ -9,6 +9,7 @@ from app.models import (
     DEFAULT_ALERT_CHANNELS,
     Alert,
     EmergencyContact,
+    Profile,
     ScanEvent,
     Tag,
     new_id,
@@ -104,10 +105,23 @@ def record_scan(
             .select_from(ScanEvent)
             .where(*base, ScanEvent.scanned_at >= now - timedelta(hours=24))
         )
+        account_today = db.scalar(
+            select(func.count())
+            .select_from(ScanEvent)
+            .join(Tag, ScanEvent.tag_id == Tag.id)
+            .join(Profile, Tag.profile_id == Profile.id)
+            .where(
+                Profile.user_id == tag.profile.user_id,
+                ScanEvent.alerts_queued.is_(True),
+                ScanEvent.scanned_at >= now - timedelta(hours=24),
+            )
+        )
         if in_cooldown:
             ev.suppressed_reason = "cooldown"
         elif today >= daily_alert_cap:
             ev.suppressed_reason = "daily_cap"
+        elif (account_today or 0) >= s.DAILY_ACCOUNT_ALERT_CAP:
+            ev.suppressed_reason = "account_daily_cap"
         else:
             contacts = [
                 c for c in tag.profile.contacts
@@ -133,6 +147,7 @@ def record_scan(
                         channel=channel,
                         payload=dict(alert_context),
                         next_attempt_at=now,
+                        created_at=now,
                     )
                     for contact_id, channel in pending_targets
                 ]

@@ -148,6 +148,11 @@ class ConsoleWhatsAppProvider:
     """Development/test WhatsApp provider that logs and records messages locally."""
 
     def send_whatsapp(self, to_phone: str, body: str) -> DeliveryResult:
+        if get_settings().WHATSAPP_KILL_SWITCH:
+            logger.warning("Global WhatsApp kill switch enabled; blocking WhatsApp send")
+            return DeliveryResult(
+                ok=False, error="WhatsApp delivery disabled by global kill switch"
+            )
         return _record_console_message("whatsapp", to_phone, body)
 
 
@@ -185,6 +190,11 @@ class HttpWhatsAppProvider:
         self.api_key = api_key
 
     def send_whatsapp(self, to_phone: str, body: str) -> DeliveryResult:
+        if get_settings().WHATSAPP_KILL_SWITCH:
+            logger.warning("Global WhatsApp kill switch enabled; blocking WhatsApp send")
+            return DeliveryResult(
+                ok=False, error="WhatsApp delivery disabled by global kill switch"
+            )
         return _post_http_delivery(
             self.url,
             self.api_key,
@@ -363,13 +373,22 @@ def send_scan_alert(
         shared_lat=shared_lat,
         shared_lng=shared_lng,
     )
+    settings = get_settings()
+    if settings.ALERTS_KILL_SWITCH:
+        logger.warning("Global alerts kill switch enabled; blocking scan alert (%s)", channel)
+        return DeliveryResult(ok=False, error="All emergency alerts disabled by global kill switch")
     normalized = channel.lower()
     if normalized == "sms":
-        if get_settings().SMS_KILL_SWITCH:
+        if settings.SMS_KILL_SWITCH:
             logger.warning("Global SMS kill switch enabled; blocking scan alert SMS")
             return DeliveryResult(ok=False, error="SMS delivery disabled by global kill switch")
         return get_sms_provider().send_sms(to_phone=recipient, body=body)
     if normalized == "whatsapp":
+        if settings.WHATSAPP_KILL_SWITCH:
+            logger.warning("Global WhatsApp kill switch enabled; blocking scan alert WhatsApp")
+            return DeliveryResult(
+                ok=False, error="WhatsApp delivery disabled by global kill switch"
+            )
         return get_whatsapp_provider().send_whatsapp(to_phone=recipient, body=body)
     if normalized == "email":
         return get_email_provider().send_email(to_email=recipient, subject=subject, body=body)
@@ -486,3 +505,28 @@ def send_ops_alarm_email(*, subject: str, body: str) -> list[DeliveryResult]:
             recipients.append(admin_email)
     provider = get_email_provider()
     return [provider.send_email(to_email=r, subject=subject, body=body) for r in recipients]
+
+
+def send_alert_delivery_failure_notice(
+    *,
+    to_email: str,
+    holder_name: str,
+    contact_name: str,
+    channel: str,
+    reason: str,
+) -> DeliveryResult:
+    """Notify the tag owner when an emergency alert permanently fails after max retries."""
+    settings = get_settings()
+    safe_reason = redact_secrets(reason)
+    subject = (
+        f"{settings.APP_NAME}: Emergency {channel.upper()} alert delivery failed "
+        f"for {holder_name}"
+    )
+    body = (
+        f"An emergency {channel.upper()} alert to {contact_name} for {holder_name} "
+        f"permanently failed after retries were exhausted.\n\n"
+        f"Reason: {safe_reason}\n"
+        f"Please verify your emergency contact's phone number/email and channels in "
+        f"{settings.FRONTEND_URL}/dashboard.\n"
+    )
+    return get_email_provider().send_email(to_email=to_email, subject=subject, body=body)

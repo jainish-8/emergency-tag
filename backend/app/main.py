@@ -15,7 +15,8 @@ from app.config import get_settings
 from app.db import check_db_readiness, get_db
 from app.errors import AppError, ErrorCode, infer_error_code
 from app.redaction import configure_redacting_logging, redact_secrets
-from app.schemas import ErrorResponse, ReadyResponse
+from app.schemas import ErrorResponse, ReadyResponse, WorkerHealthResponse
+from app.workers.alert_worker import check_worker_health_and_backlog
 
 MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 DEFAULT_REACT_CSP = (
@@ -210,6 +211,36 @@ def create_app() -> FastAPI:
                 },
             )
         return ReadyResponse(status="ready", checks=checks)
+
+    @app.get(
+        "/health/worker",
+        tags=["ops"],
+        response_model=WorkerHealthResponse,
+        responses={503: {"model": ErrorResponse}},
+    )
+    def worker_health(db: Session = Depends(get_db)):
+        """Worker liveness & backlog check: returns 503 if heartbeat is stale or backlog grows."""
+        report = check_worker_health_and_backlog(db)
+        if not report["healthy"]:
+            return JSONResponse(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                content={
+                    "error_code": ErrorCode.SERVICE_UNAVAILABLE,
+                    "status": "degraded",
+                    "detail": "Alert worker heartbeat stale or backlog threshold exceeded",
+                    "worker_alive": report["worker_alive"],
+                    "heartbeat_age_seconds": report["heartbeat_age_seconds"],
+                    "pending_count": report["pending_count"],
+                    "oldest_pending_age_seconds": report["oldest_pending_age_seconds"],
+                },
+            )
+        return WorkerHealthResponse(
+            status="ok",
+            worker_alive=report["worker_alive"],
+            heartbeat_age_seconds=report["heartbeat_age_seconds"],
+            pending_count=report["pending_count"],
+            oldest_pending_age_seconds=report["oldest_pending_age_seconds"],
+        )
 
     app.include_router(auth.router)
     app.include_router(profiles.router)

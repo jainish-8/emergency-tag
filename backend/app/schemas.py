@@ -128,6 +128,14 @@ class ReadyResponse(BaseModel):
     checks: dict[str, str]
 
 
+class WorkerHealthResponse(BaseModel):
+    status: str
+    worker_alive: bool
+    heartbeat_age_seconds: float | None = None
+    pending_count: int
+    oldest_pending_age_seconds: float | None = None
+
+
 class SessionResponse(BaseModel):
     id: uuid.UUID
     device: str

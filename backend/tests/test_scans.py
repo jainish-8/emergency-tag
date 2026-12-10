@@ -309,3 +309,38 @@ def test_per_tag_cooldown_and_daily_cap_override_defaults(db, make_tag):
     assert in_cd.alerts_queued is False and in_cd.suppressed_reason == "cooldown"
     assert second.alerts_queued is True
     assert over_cap.alerts_queued is False and over_cap.suppressed_reason == "daily_cap"
+
+
+def test_per_account_daily_alert_cap_across_multiple_tags(db, make_tag, monkeypatch):
+    from app.config import get_settings
+    from app.models import Tag
+    from app.security import derive_token, hash_token
+
+    monkeypatch.setattr(get_settings(), "DAILY_ACCOUNT_ALERT_CAP", 2)
+
+    tag1, _ = make_tag()
+    tag1.cooldown_seconds = 0
+    tag1.daily_alert_cap = 10
+    tag2 = Tag(
+        profile=tag1.profile,
+        label="Wallet",
+        type="wallet",
+        token_hash="pending-2",
+        status="active",
+        cooldown_seconds=0,
+        daily_alert_cap=10,
+    )
+    db.add(tag2)
+    db.flush()
+    tag2.token_hash = hash_token(derive_token(tag2.id, tag2.token_version))
+    db.commit()
+
+    now = utcnow()
+    r1 = record_scan(db, tag1, user_agent=BROWSER_UA, ip="1.1.1.1", now=now)
+    r2 = record_scan(db, tag2, user_agent=BROWSER_UA, ip="1.1.1.1", now=now + timedelta(seconds=10))
+    r3 = record_scan(db, tag2, user_agent=BROWSER_UA, ip="1.1.1.1", now=now + timedelta(seconds=20))
+
+    assert r1.alerts_queued is True
+    assert r2.alerts_queued is True
+    assert r3.alerts_queued is False
+    assert r3.suppressed_reason == "account_daily_cap"

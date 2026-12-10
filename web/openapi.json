@@ -1447,6 +1447,51 @@
         ],
         "title": "VerifyOtpRequest",
         "type": "object"
+      },
+      "WorkerHealthResponse": {
+        "properties": {
+          "heartbeat_age_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heartbeat Age Seconds"
+          },
+          "oldest_pending_age_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Pending Age Seconds"
+          },
+          "pending_count": {
+            "title": "Pending Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "worker_alive": {
+            "title": "Worker Alive",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "worker_alive",
+          "pending_count"
+        ],
+        "title": "WorkerHealthResponse",
+        "type": "object"
       }
     }
   },
@@ -3322,6 +3367,38 @@
           }
         },
         "summary": "Health",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/health/worker": {
+      "get": {
+        "description": "Worker liveness & backlog check: returns 503 if heartbeat is stale or backlog grows.",
+        "operationId": "worker_health_health_worker_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkerHealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Worker Health",
         "tags": [
           "ops"
         ]

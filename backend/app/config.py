@@ -94,10 +94,17 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("ALERT_ONLY_VERIFIED", "alert_only_verified"),
     )
     MONTHLY_SMS_CAP: int = 1000
+    DAILY_ACCOUNT_ALERT_CAP: int = 50
     SMS_KILL_SWITCH: bool = False
+    WHATSAPP_KILL_SWITCH: bool = False
+    ALERTS_KILL_SWITCH: bool = False
     SMS_COST_PER_MESSAGE: float = 0.25
     DAILY_SMS_SPEND_CAP: float = 250.0
     SMS_SPEND_ALARM_THRESHOLD: float = 0.8
+    ALERT_RETRY_JITTER_RATIO: float = 0.2
+    WORKER_HEARTBEAT_MAX_AGE_SECONDS: int = 120
+    ALERT_BACKLOG_MAX_AGE_SECONDS: int = 60
+    ALERT_BACKLOG_MAX_COUNT: int = 50
     OPS_ALERT_EMAIL: str = ""
 
     # Comma-separated admin emails
